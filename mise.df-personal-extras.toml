@@ -1,5 +1,6 @@
 [dotfiles]
 "~/.config/ghostty/config" = { source = "target/home/.config/ghostty/config", mode = "symlink" }
+"~/.config/zsh/session.d/ghostty.zsh" = { source = "target/home/.config/zsh/session.d/ghostty.zsh", mode = "symlink" }
 "~/.config/zed/settings.json" = { source = "target/home/.config/zed/settings.json", mode = "symlink" }
 "~/.agents/trait-seeds" = { source = "target/home/.agents/trait-seeds", mode = "symlink" }
 "~/.pi/agent/prompts/bro.md" = { source = "target/home/.pi/agent/prompts/bro.md", mode = "symlink" }
