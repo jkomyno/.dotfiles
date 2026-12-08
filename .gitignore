@@ -354,5 +354,3 @@ Cargo.lock
 !target/home/
 !target/home/**/
 !target/home/**
-
-# Downloaded Impeccable engine; the managed launcher fetches it when needed.

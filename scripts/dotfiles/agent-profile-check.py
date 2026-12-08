@@ -32,7 +32,12 @@ def check(home):
     # postgres-drizzle comes from the web bundle; drizzle-kit is not expected on PATH.
     assert {"build", "review", "write", "postgres-drizzle"} <= full, full
     write(shared / "local/SKILL.md", "local skill\n")
-    write(claude, '{"model":"host","hooks":{"Stop":[{"hooks":[{"type":"command","command":"host-hook"}]}]},"enabledPlugins":{"local@host":true}}')
+    retired = {"hooks": [{"type": "command", "command": "~/.claude/skills/impeccable/scripts/impeccable hook"}]}
+    write(claude, json.dumps({"model": "host", "enabledPlugins": {"local@host": True},
+                              "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "host-hook"}]}, retired],
+                                        "SessionStart": [retired]},
+                              "description": "Impeccable design detector: immediate-tier checks after Edit/Write "
+                                             "on UI files, full-rule deep pass on Stop."}))
     write(pi, '{"defaultProvider":"host","packages":["npm:host-extension"]}')
     write(private, '{"providers":{"openrouter":{"apiKey":"fixture-provider"}}}')
     project = '[projects."/host/project"]\ntrust_level = "trusted"\n'
@@ -55,6 +60,7 @@ def check(home):
     settings = json.loads(claude.read_text())
     assert settings["model"] == "host" and settings["enabledPlugins"]["local@host"]
     assert "host-hook" in json.dumps(settings["hooks"])
+    assert "impeccable" not in json.dumps(settings) and "SessionStart" not in settings["hooks"]
     assert settings["enabledPlugins"]["interface-design@interface-design"] is False  # web bundle only
     assert json.loads(pi.read_text())["defaultProvider"] == "host"
     assert "npm:host-extension" in json.loads(pi.read_text())["packages"]

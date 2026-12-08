@@ -199,6 +199,15 @@ def fill_defaults(local, defaults):
             fill_defaults(local[key], value)
 
 
+# The impeccable skill and its design-detector hooks were retired.
+RETIRED_DESCRIPTION = ("Impeccable design detector: immediate-tier checks after Edit/Write on UI files, "
+                       "full-rule deep pass on Stop.")
+
+
+def retired_design_hook(group):
+    return any("/impeccable/scripts/impeccable" in hook.get("command", "") for hook in group.get("hooks", []))
+
+
 def claude_settings(local, defaults, fresh):
     enabled = selected_plugins()["plugins"]
     plugins = local.setdefault("enabledPlugins", {})
@@ -208,30 +217,18 @@ def claude_settings(local, defaults, fresh):
         elif name in plugins:
             plugins[name] = False
     hooks = local.setdefault("hooks", {})
-    for event, groups in defaults.pop("hooks").items():
-        current = hooks.get(event, [])
-        for original in groups:
-            group = copy.deepcopy(original)
-            design_hook = any("/impeccable/scripts/impeccable" in h["command"] for h in group["hooks"])
-            if design_hook:
-                for hook in group["hooks"]:
-                    hook["command"] = ('runner="$HOME/.claude/skills/impeccable/scripts/impeccable"; '
-                                       '[ ! -f "$runner" ] || "$runner" hook')
-                if original in current:
-                    current.remove(original)
-            enabled_hook = not design_hook or "web" in BUNDLES
-            if enabled_hook and group not in current:
-                current.append(group)
-            elif not enabled_hook and group in current:
-                current.remove(group)
+    managed = defaults.pop("hooks")
+    for event in sorted(set(hooks) | set(managed)):
+        current = [group for group in hooks.get(event, []) if not retired_design_hook(group)]
+        for group in managed.get(event, []):
+            if group not in current:
+                current.append(copy.deepcopy(group))
         if current:
             hooks[event] = current
         else:
             hooks.pop(event, None)
-    if "web" not in BUNDLES:
-        description = defaults.pop("description", None)
-        if description is not None and local.get("description") == description:
-            local.pop("description")
+    if local.get("description") == RETIRED_DESCRIPTION:
+        local.pop("description")
     # A GUI-launched agent can lack activation and mise does not always create
     # shims. mise exec supplies PATH to ccstatusline and its ccusage widget.
     status = defaults["statusLine"]
