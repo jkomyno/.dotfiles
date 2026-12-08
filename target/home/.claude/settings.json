@@ -164,13 +164,22 @@
     "interface-design@interface-design": true,
     "rust-analyzer-lsp@claude-plugins-official": true,
     "clangd-lsp@claude-plugins-official": true,
-    "composio@composio": true
+    "composio@composio": true,
+    "unfurl@jkomyno": true
+  },
+  "extraKnownMarketplaces": {
+    "jkomyno": {
+      "source": {
+        "source": "directory",
+        "path": "/Users/jkomyno/work/me/plugins"
+      }
+    }
   },
   "outputStyle": "Concise",
   "effortLevel": "medium",
   "modelSettings": {
     "claude-opus-5-5": {
-      "effortLevel": "medium"
+      "effortLevel": "high"
     },
     "claude-fable-5-1": {
       "effortLevel": "high"
