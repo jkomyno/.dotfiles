@@ -36,7 +36,7 @@ and evidence report are under `~/.cache/traits-history/`.
 
 ## Use with existing subscriptions
 
-The shared [`traits-review` skill](../target/home/.agents/skills/traits-review/SKILL.md)
+The shared [`traits-review` skill](https://github.com/jkomyno/skills)
 checks these preferences inside the current Claude Code, Codex, or Pi session.
 It uses the model and tools already serving that session and starts no separate
 model API or reviewer process. Normal session usage still consumes the current
@@ -73,7 +73,7 @@ The performance trait is useful for performance claims; the compatibility trait
 requires known release and consumer status. Neither creates an obligation to run
 benchmarks or investigate release status for unrelated work.
 
-The existing [`no-slop` skill](../target/home/.agents/skills/no-slop/SKILL.md)
+The existing [`no-slop` skill](https://github.com/jkomyno/skills)
 remains the broader coding workflow. Project instructions and contracts
 determine trait applicability; the seeds do not override them.
 

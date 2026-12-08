@@ -203,16 +203,36 @@ On macOS, mise installs GNU coreutils (`conda:coreutils`) and exposes only `time
 
 Coding-agent configuration follows a shared-canonical-plus-adapters layout inspired by [shunk031/dotfiles](https://github.com/shunk031/dotfiles):
 
-- [`target/home/.agents`](./target/home/.agents) contains the shared instructions and source files for first-party and vendored skills. The [skill catalog](./scripts/dotfiles/agent-skills.json) selects which directories are linked into the host’s `~/.agents/skills`. Each third-party skill is mapped to its upstream repository in [`sync-skills/manifest.json`](./target/home/.agents/skills/sync-skills/manifest.json); the `sync-skills` skill (inspired by dmmulroy's `sync-pocock-skills`) updates vendored copies from upstream while re-applying local modifications stored as patch files.
-- [`target/home/.claude`](./target/home/.claude) supplies the selected fields for Claude Code’s global `settings.json`, plus `CLAUDE.md` (which imports `~/.agents/AGENTS.md`), and hooks. Claude's `~/.claude/skills` remains a real, host-owned directory because plugins and local tools install their own skills there; [`scripts/dotfiles/claude-skill-links.sh`](./scripts/dotfiles/claude-skill-links.sh) adds per-skill links into the shared `~/.agents/skills` tree without replacing those host-owned entries. The plugins that `settings.json` enables are made reproducible by [`install/common/agents.sh`](./install/common/agents.sh), which reads [`scripts/dotfiles/agent-plugins.json`](./scripts/dotfiles/agent-plugins.json) and registers each marketplace and installs each plugin. It runs during staged setup and on `just update plugins`, and skips gracefully when the `claude` CLI is not installed yet.
-- [`target/home/.codex`](./target/home/.codex) supplies the initial `~/.codex/config.toml`, reconciles managed MCP servers on later applies, and deploys `AGENTS.md` (which defers to `~/.agents/AGENTS.md`). The Codex CLI itself is provisioned via mise (`npm:@openai/codex`). Codex needs no skill symlinks: it scans `~/.agents/skills/` natively (its own `~/.codex/skills/` location is deprecated upstream). Codex plugins declared in [`scripts/dotfiles/agent-plugins.json`](./scripts/dotfiles/agent-plugins.json) are also converged by `install/common/agents.sh`.
-- [`target/home/.pi`](./target/home/.pi) supplies Pi’s managed package sources and a first-party `subagent` extension (`~/.pi/agent/extensions/subagent`) whose agents are the markdown files in `~/.pi/agent/agents`; mise installs the standalone pi release (`github:earendil-works/pi`), which includes its runtime and works independently of project Node versions. Pi auto-discovers `~/.agents/skills`, so no per-skill wiring is needed.
+- [`target/home/.agents`](./target/home/.agents) contains the shared instructions (`AGENTS.md`) and trait seeds. Skills are not vendored here; see [Agent skills](#agent-skills).
+- [`target/home/.claude`](./target/home/.claude) supplies the selected fields for Claude Code’s global `settings.json`, plus `CLAUDE.md` (which imports `~/.agents/AGENTS.md`), and hooks. Claude's `~/.claude/skills` remains a real, host-owned directory because plugins and local tools install their own skills there; the composed skills are added beside those entries without replacing them. The plugins that `settings.json` enables are made reproducible by [`install/common/agents.sh`](./install/common/agents.sh), which reads [`scripts/dotfiles/agent-plugins.json`](./scripts/dotfiles/agent-plugins.json) and registers each marketplace and installs each plugin. It runs during staged setup and on `just update plugins`, and skips gracefully when the `claude` CLI is not installed yet.
+- [`target/home/.codex`](./target/home/.codex) supplies the initial `~/.codex/config.toml`, reconciles managed MCP servers on later applies, and deploys `AGENTS.md` (which defers to `~/.agents/AGENTS.md`). The Codex CLI itself is provisioned via mise (`npm:@openai/codex`). Codex scans `~/.agents/skills/` natively (its own `~/.codex/skills/` location is deprecated upstream). Codex plugins declared in [`scripts/dotfiles/agent-plugins.json`](./scripts/dotfiles/agent-plugins.json) are also converged by `install/common/agents.sh`.
+- [`target/home/.pi`](./target/home/.pi) supplies Pi’s managed package sources and a first-party `subagent` extension (`~/.pi/agent/extensions/subagent`) whose agents are the markdown files in `~/.pi/agent/agents`; mise installs the standalone pi release (`github:earendil-works/pi`), which includes its runtime and works independently of project Node versions. Pi auto-discovers `~/.agents/skills`.
 
-All three harnesses (Claude Code, Codex, pi) read the same first-party and vendored skills from `~/.agents/skills`. Plugin-delivered skills are host-specific; to expose a skill to every harness on a profile, vendor it in the source tree and add it to that bundle’s catalog.
+### Agent skills
 
-The first-party [`traits-review`](./target/home/.agents/skills/traits-review/SKILL.md) skill checks history-derived coding preferences in the current agent session, with no separate model API. See [Traits from coding history](./docs/traits.md) for the shared seeds, subscription-based workflow, and review limits.
+Every skill comes from two repositories, pinned as submodules:
 
-[pstack](https://github.com/backnotprop/pstack) is available through a small loader skill: `$pstack how Explain the auth flow` in Codex, `/pstack how Explain the auth flow` in Claude Code, or `/skill:pstack how Explain the auth flow` in pi. With no skill name, it opens pstack's help skill. The `bro` and `potetomode` shortcuts load upstream `bro` and `poteto-mode` directly:
+| Submodule | Repository | Holds |
+| --- | --- | --- |
+| [`vendor/skills`](./vendor/skills) | [jkomyno/skills](https://github.com/jkomyno/skills), public | All personal skills, plus third-party skills condensed into them or carried as tool-specific `niche/` skills with their attribution |
+| `vendor/skills-private` | jkomyno/skills-private, private, optional | Skills that stay private (Composio work skills), layered on the public corpus as an overlay |
+
+The corpus keeps the always-visible surface small. Six routers (`build`, `review`, `write`, `think`, `ml`, `skill-corpus`) are the only skills a model sees by default. Each router loads one hidden atomic skill for the task. Tool-specific niche skills appear when their CLI is on `PATH`, or when a selected bundle asks for them in the [niche catalog](./scripts/dotfiles/agent-skills.json). Loaders such as `pstack`, `bro`, `potetomode`, and `lean4` stay explicit-only.
+
+[`scripts/dotfiles/claude-skill-links.sh`](./scripts/dotfiles/claude-skill-links.sh) runs the corpus's own `compose` command once per harness. The Codex view goes to `~/.agents/skills`, which Codex, Pi, and OpenCode read. The Claude Code view goes to `~/.claude/skills`. Compose writes copies with each harness's hide flags and addenda applied, records what it wrote in `.skills-compose.json`, and replaces only directories it created. It stops if a host-owned skill has the same name as a corpus skill. The first apply checks out `vendor/skills` if it is missing and removes the per-skill links that the earlier linker created.
+
+| Task | Command |
+| --- | --- |
+| Use the private overlay on this machine | `just skills-private` |
+| Move both submodules to their latest `main` and recompose | `just update skills` (then commit the submodule pointers) |
+| Preview drift without changing anything | `just update-check` |
+| Compose from a working checkout instead of the submodule | `DOTFILES_SKILLS_SOURCE=~/work/me/skills just apply` |
+
+Edit skills in the corpus repositories, never in the composed copies under `$HOME`. Each repository has its own lint, evals, and attribution checks (`mise run check`). To bring in a third-party skill, use the corpus's `add` command, which stages it with its attribution and an overlap report. Plugin-delivered skills stay host-specific.
+
+The [`traits-review`](https://github.com/jkomyno/skills) skill checks history-derived coding preferences in the current agent session, with no separate model API. See [Traits from coding history](./docs/traits.md) for the shared seeds, subscription-based workflow, and review limits.
+
+[pstack](https://github.com/backnotprop/pstack) is available through a small explicit-only loader skill from the corpus: `$pstack how Explain the auth flow` in Codex, `/pstack how Explain the auth flow` in Claude Code, or `/skill:pstack how Explain the auth flow` in pi. With no skill name, it opens pstack's help skill. The `bro` and `potetomode` shortcuts load upstream `bro` and `poteto-mode` directly:
 
 | Agent | Plain-language rewrite | Poteto mode |
 | --- | --- | --- |
@@ -233,11 +253,11 @@ pstack-skill prompt how "Explain the auth flow"     # paste into an existing cha
 pstack-skill path how                              # locate the skill file
 ```
 
-`just update skills` reports upstream drift without changing the pin. To accept an update, review the upstream changes and update `REVISION` in [`pstack-skill`](./target/home/.local/bin/pstack-skill). The cached upstream checkout is machine state under `${XDG_CACHE_HOME:-~/.cache}/pstack`, outside this repository; no pstack plugin or rule is enabled globally. Verify the loader command with `bash scripts/dotfiles/pstack-skill-check.sh`.
+`just update skills` also reports pstack upstream drift without changing its pin. To accept an update, review the upstream changes and update `REVISION` in [`pstack-skill`](./target/home/.local/bin/pstack-skill). The cached upstream checkout is machine state under `${XDG_CACHE_HOME:-~/.cache}/pstack`, outside this repository; no pstack plugin or rule is enabled globally. Verify the loader command with `bash scripts/dotfiles/pstack-skill-check.sh`.
 
-Only curated configuration is tracked. Runtime state in `~/.claude` (sessions, history, caches, host-specific skills) and `~/.codex` (the `[projects.*]` trust list, `rules/`, sqlite databases) stays unmanaged. Mise only applies explicit entries from [`mise.toml`](./mise.toml) and the active platform profile. Skill directories not listed in this repository (for example one-off installs by other tooling) are left alone. To take a previously installed skill under management, vendor it via `sync-skills` instead of editing the deployed copy.
+Only curated configuration is tracked. Runtime state in `~/.claude` (sessions, history, caches, host-specific skills) and `~/.codex` (the `[projects.*]` trust list, `rules/`, sqlite databases) stays unmanaged. Mise only applies explicit entries from [`mise.toml`](./mise.toml) and the active platform profile. Skill directories the corpus did not compose (for example one-off installs by other tooling) are left alone. To take a previously installed skill under management, add it to jkomyno/skills (or skills-private) and remove the local copy.
 
-Per-idea reference corpora (pinned shallow clones of upstream repositories, blog-post snapshots, and agent-written digests) live under `~/.jk/ideas/<name>` and are managed by the first-party `jk-cli` skill. Projects opt in through an `AGENTS.local.md` at the repository root (hidden by the global gitignore and read by every harness via the shared `AGENTS.md`), so reference material never appears in a project's git history. `~/.jk` is machine state owned by the `jk` CLI and is not managed by these dotfiles.
+Per-idea reference corpora (pinned shallow clones of upstream repositories, blog-post snapshots, and agent-written digests) live under `~/.jk/ideas/<name>` and are managed by the `jk-cli` skill. Projects opt in through an `AGENTS.local.md` at the repository root (hidden by the global gitignore and read by every harness via the shared `AGENTS.md`), so reference material never appears in a project's git history. `~/.jk` is machine state owned by the `jk` CLI and is not managed by these dotfiles.
 
 macOS user preferences live in [`install/macos/common/defaults.sh`](./install/macos/common/defaults.sh) and are applied through the staged setup task `install:macos:defaults`. The script handles repeatable user-level defaults by default, including a Dock that shows only running applications; clearing saved Dock pins and sudo-backed power/login settings are explicit opt-ins. Per-device machine identity is set once by [`setup.sh`](./setup.sh), defaulting to `Alberto's MacBook Pro`.
 
@@ -274,7 +294,7 @@ the check that proves the manifest still works. Keep those in the same change.
 - **Managed dotfiles:** edit files under [`target/home`](./target/home), then add or update the matching `[dotfiles]` entry in [`mise.toml`](./mise.toml), [`mise.macos.toml`](./mise.macos.toml), or [`mise.linux.toml`](./mise.linux.toml). Use `mise.df-<bundle>.toml` and `mise.df-<bundle>-<os>.toml` for optional targets. For copy or template targets, update [`scripts/dotfiles/mise-dotfiles-check.sh`](./scripts/dotfiles/mise-dotfiles-check.sh) when the rendered content matters. Verify with `just dotfiles-check`; use `just diff` to preview the current `$HOME`.
 - **Setup steps:** put first-run machine logic in [`install/`](./install), add a thin wrapper under [`tasks/`](./tasks), and wire the order in [`scripts/dotfiles/mise-setup-staged.sh`](./scripts/dotfiles/mise-setup-staged.sh). Inspect it with `just setup-plan`. Document new prerequisites or options, then verify with `just tasks-check` and `just setup-smoke`.
 - **Tools and apps:** put portable language runtimes and CLI tools in [`target/home/.config/mise/config.toml`](./target/home/.config/mise/config.toml). Use its bundle fragments for declarations. Put Linux-only tools in the platform config or its includes in [`config.linux.toml`](./target/home/.config/mise/config.linux.toml). Put macOS GUI apps and fonts in [`install/macos/common/nanobrew-casks.Brewfile`](./install/macos/common/nanobrew-casks.Brewfile). Use [`install/macos/common/nanobrew-formulae.Brewfile`](./install/macos/common/nanobrew-formulae.Brewfile) only when mise has no practical backend. Verify ownership with `just packages`; use `just versions` or `just versions-update` for lockfiles.
-- **Agent configuration:** put shared instructions and vendored skills under [`target/home/.agents`](./target/home/.agents). Declare Claude and Codex plugin installation in [`scripts/dotfiles/agent-plugins.json`](./scripts/dotfiles/agent-plugins.json), and keep Claude's enabled plugin IDs in [`target/home/.claude/settings.json`](./target/home/.claude/settings.json) synchronized. Verify with `just dotfiles-check`, `just update-check plugins`, and JSON validation for edited JSON files.
+- **Agent configuration:** put shared instructions under [`target/home/.agents`](./target/home/.agents) and skills in jkomyno/skills (or skills-private), then move the `vendor/` submodule pointer. Declare Claude and Codex plugin installation in [`scripts/dotfiles/agent-plugins.json`](./scripts/dotfiles/agent-plugins.json), and keep Claude's enabled plugin IDs in [`target/home/.claude/settings.json`](./target/home/.claude/settings.json) synchronized. Verify with `just dotfiles-check`, `just update-check plugins`, and JSON validation for edited JSON files.
 - **Bootstrap and machine state:** treat [`setup.sh`](./setup.sh), [`install/common/mise.sh`](./install/common/mise.sh), and [`install/macos/common/defaults.sh`](./install/macos/common/defaults.sh) as real machine mutators. Start with non-mutating proof: `just setup-plan`, `just setup-smoke`, `just git-signing-check`, and `bash -n` for changed shell scripts. Use a separate macOS account or VM for a full first-run bootstrap.
 
 Before committing, run `git diff --check` and `git status --short`. For
@@ -292,7 +312,7 @@ just status             # source git status
 just diff               # mise bootstrap dotfiles dry-run against the current HOME
 just packages           # validate package ownership and report installed/missing macOS packages
 just versions           # check third-party mise versions and lock refreshes without writing
-just sync-skills-check  # compare vendored agent skills with upstream
+just skills-private     # opt this machine into the private skills overlay
 just dotfiles-check     # validate the active mise dotfiles profile in a temporary HOME
 just setup-smoke        # run the safe staged setup subset in a temporary HOME
 ```
@@ -343,22 +363,22 @@ bash scripts/dotfiles/versions.sh --write
 One command updates every managed layer, or just one component:
 
 ```sh
-just update              # mise tools, casks, formulae, VS Code extensions, agent plugins, skills report, dotfiles apply
+just update              # mise tools, casks, formulae, VS Code extensions, agent plugins, skills, dotfiles apply
 just update-check        # non-mutating preview of the same
 
 just update mise         # install selected CLIs/runtimes from the pulled locks
 just update casks        # converge and upgrade GUI apps and fonts (nanobrew)
 just update plugins      # update Claude/Codex plugins and Pi extensions
 just update vscode       # install managed VS Code extensions that are missing
-just update skills       # report vendored agent-skill drift (apply with /sync-skills)
+just update skills       # move vendor/skills* to origin/main and recompose the skill views
 just update codex        # upgrade just the Codex CLI (subset of `just update mise`)
 just update self         # pull, re-apply dotfiles, then restore agent adapters
 ```
 
 Like every recipe, the updater is backed by a plain script so a machine without
 `just` can run it directly: `bash scripts/dotfiles/update.sh [--check] [component ...]`.
-The default `all` run pulls the checkout first, updates tools and apps, reports
-skill drift, then applies dotfiles and restores agent plugins. The `self`
+The default `all` run pulls the checkout first, updates tools and apps, moves the
+skills submodules, then applies dotfiles and restores agent plugins. The `self`
 component runs only the pull, apply, and agent-adapter steps. Mise refuses to
 overwrite existing whole-file targets without `--force`.
 
@@ -395,9 +415,10 @@ For end-to-end bootstrap testing (`setup.sh`, staged setup tasks, package bundle
 
 ## License
 
-First-party content is released under the [MIT License](./LICENSE). Skills vendored
-under `target/home/.agents/skills/` remain under their upstream licenses; see
-[THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md) for the per-skill attribution.
+First-party content is released under the [MIT License](./LICENSE). Third-party
+material vendored here remains under its upstream license; see
+[THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md). Agent skills, including adapted
+third-party ones, live in the `vendor/skills` submodule and carry their own attribution.
 These are personal dotfiles shared as a reference: they encode one person's
 preferences and machine identity, and are not affiliated with any tool they
 configure. Read what a script does before running it,

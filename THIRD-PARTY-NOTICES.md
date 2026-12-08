@@ -1,61 +1,24 @@
 # Third-Party Notices
 
 The repository [LICENSE](./LICENSE) (MIT, Copyright (c) 2026 Alberto Schiabel) covers
-first-party content only. The agent skills vendored under
-[`target/home/.agents/skills/`](./target/home/.agents/skills) remain under their
-upstream licenses, reproduced or referenced below. Git-vendored skills are mapped to
-its upstream repository in
-[`sync-skills/manifest.json`](./target/home/.agents/skills/sync-skills/manifest.json),
-and local modifications are recorded as patch files under
-[`sync-skills/patches/`](./target/home/.agents/skills/sync-skills/patches).
+first-party content only.
 
-Attribution lives in this file rather than inside each skill directory because
-`sync-skills` replaces a skill directory wholesale when pulling from upstream.
+## Agent skills
 
-## MIT-licensed skills
+Agent skills are no longer vendored in this repository. They live in the
+[jkomyno/skills](https://github.com/jkomyno/skills) corpus, checked out as the
+`vendor/skills` submodule. Each adapted skill there carries its own
+`ATTRIBUTION.md` and, where the license requires it, `LICENSE.upstream`; the
+corpus's top-level `ATTRIBUTION.md` indexes them.
 
-Distributed under the MIT License (full text below), with the following upstream
-copyright notices:
+## Vendored collections
 
-| Skill(s) | Upstream | Copyright |
+| Path | Upstream | License |
 | --- | --- | --- |
-| `socratic-tutor` | [janestreet/agent_skills](https://github.com/janestreet/agent_skills) | Copyright (c) 2026 Jane Street Group, LLC <opensource-contacts@janestreet.com> |
-| `security-audit` | [cloudflare/security-audit-skill](https://github.com/cloudflare/security-audit-skill) | Copyright (c) 2025-2026 Cloudflare, Inc. |
-| `create-cli` | [steipete/agent-scripts](https://github.com/steipete/agent-scripts) | Copyright (c) 2026 Peter Steinberger |
-| `tdd`, `grilling`, `domain-modeling`, `grill-with-docs`, `improve-codebase-architecture`, `codebase-design` | [mattpocock/skills](https://github.com/mattpocock/skills) | Copyright (c) 2026 Matt Pocock |
-| `postgres-drizzle` | [ccheney/robust-skills](https://github.com/ccheney/robust-skills) | Copyright (c) 2026 robust-skills contributors |
-| `drizzle-orm-patterns` | [giuseppe-trisciuoglio/developer-kit](https://github.com/giuseppe-trisciuoglio/developer-kit) | Copyright (c) 2025 Giuseppe Trisciuoglio |
-| `lfd-design` | [elvisun/loss-function-development](https://github.com/elvisun/loss-function-development) | Copyright (c) 2026 Elvis Sun |
-| `improve` | [shadcn/improve](https://github.com/shadcn/improve) | MIT declared in the skill's frontmatter; upstream publishes no LICENSE file |
-| `find-skills` | [vercel-labs/skills](https://github.com/vercel-labs/skills) | MIT declared in the upstream README; upstream publishes no LICENSE file |
-| `explain-interface` | [jakubkrehel/skills](https://github.com/jakubkrehel/skills/tree/672ae44ace6aaed65b86cbb1e2fd6fbea0e79578/skills/explain-interface) | Copyright (c) 2026 Jakub Krehel |
-| `inference-optimisation` | [sybil-solutions/inference-optimisation-skill](https://github.com/sybil-solutions/inference-optimisation-skill/tree/fda968e7fc1996aa23c67139c755fe541c9d4be0/skills/inference-optimisation) | Copyright (c) 2026 Sybil Solutions contributors |
+| [`target/home/.local/share/lean4-skills/`](./target/home/.local/share/lean4-skills) | [cameronfreer/lean4-skills](https://github.com/cameronfreer/lean4-skills) | MIT; see its `LICENSE` |
+| [`target/home/.local/share/proof-skills/`](./target/home/.local/share/proof-skills) | [r-irbe/proof-skills](https://github.com/r-irbe/proof-skills) | Apache-2.0; see its `LICENSE` and `NOTICE` |
 
-## Apache-2.0-licensed skills
-
-- `amazon-bedrock`, `aws-*`, `launch-with-aws`,
-  `setting-up-cloudwatch-observability`, and `signing-in-to-aws` come from
-  [Agent Toolkit for AWS](https://github.com/aws/agent-toolkit-for-aws) under the
-  Apache License 2.0 (full text below). Their `.aws-skill-metadata` files record
-  the installed AWS skill versions; these CLI-delivered snapshots are separate
-  from the Git-based `sync-skills` manifest. Upstream NOTICE:
-  Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
-
-- `impeccable`, from [pbakaus/impeccable](https://github.com/pbakaus/impeccable),
-  Copyright Paul Bakaus, is distributed under the Apache License 2.0 (full text
-  below). Its `SKILL.md` credits Anthropic's `frontend-design` skill as its basis
-  and references a `NOTICE.md` that the upstream repository does not ship; no
-  NOTICE file exists to reproduce. Local modifications, if any, are the patch
-  files under `sync-skills/patches/`.
-
-## Public-domain and unlicensed upstreams
-
-- `writing-clearly-and-concisely`, from
-  [obra/the-elements-of-style](https://github.com/obra/the-elements-of-style),
-  wraps William Strunk Jr.'s *The Elements of Style* (1918), which is in the
-  public domain ([Project Gutenberg #37134](https://www.gutenberg.org/ebooks/37134)).
-  The wrapper repository publishes no license; it is vendored with attribution to
-  Jesse Vincent (obra).
+Each collection's `UPSTREAM` file records the pinned commit.
 
 ## License texts
 

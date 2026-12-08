@@ -9,8 +9,9 @@
 ## Where to Look
 
 - `README.md` explains the intended dotfiles layout and setup assumptions.
-- `target/home/.agents/skills/` contains local agent skills and their workflow notes.
-- `target/home/.agents/skills/sync-skills/manifest.json` maps each vendored third-party skill to its upstream; `sync-skills` keeps them current.
+- Agent skills come from the `vendor/skills` submodule (public jkomyno/skills) and the optional `vendor/skills-private` overlay. `scripts/dotfiles/claude-skill-links.sh` composes them into `~/.agents/skills` and `~/.claude/skills`. Edit skills in those repositories, never here or in `$HOME`.
+- `scripts/dotfiles/agent-skills.json` maps each bundle to the niche skills it composes even when their CLI is not on `PATH`.
+- `target/home/.local/bin/pstack-skill` loads the pinned pstack collection on demand; the corpus's explicit-only `pstack`, `bro`, and `potetomode` skills call it.
 - `scripts/dotfiles/update.sh` (`just update`) is the single interface for updating every managed layer.
 
 ## Tool Ownership
