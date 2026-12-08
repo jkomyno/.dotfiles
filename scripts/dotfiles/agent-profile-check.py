@@ -16,7 +16,7 @@ def write(path, content):
 
 def check(home):
     def run(profile, *options, ok=True):
-        env = dict(os.environ, HOME=str(home), DOTFILES_SELECTION=profile)
+        env = dict(os.environ, HOME=str(home), DOTFILES_SELECTION=profile, DOTFILES_SKILLS_OVERLAY="")
         result = subprocess.run(["bash", str(HERE / "claude-skill-links.sh"), *options],
                                 capture_output=True, text=True, env=env)
         if (result.returncode == 0) != ok:
@@ -28,9 +28,9 @@ def check(home):
     pi = home / ".pi/agent/settings.json"
     codex = home / ".codex/config.toml"
     private = home / ".pi/agent/models.json"
-    source = HERE.parents[1] / "target/home/.agents/skills"
     full = set(run("full", "--list").stdout.splitlines())
-    assert full == {entry.parent.name for entry in source.glob("*/SKILL.md")}
+    # postgres-drizzle comes from the web bundle; drizzle-kit is not expected on PATH.
+    assert {"build", "review", "write", "postgres-drizzle"} <= full, full
     write(shared / "local/SKILL.md", "local skill\n")
     write(claude, '{"model":"host","hooks":{"Stop":[{"hooks":[{"type":"command","command":"host-hook"}]}]},"enabledPlugins":{"local@host":true}}')
     write(pi, '{"defaultProvider":"host","packages":["npm:host-extension"]}')
@@ -39,22 +39,23 @@ def check(home):
     write(codex, 'model = "host"\n' + project + '\n[mcp_servers.host]\nurl = "http://localhost"\n')
     run("full")
     run("full", "--check")
-    assert (shared / "lean4/SKILL.md").is_file()
+    assert (shared / "postgres-drizzle/SKILL.md").is_file() and not (shared / "postgres-drizzle").is_symlink()
+    assert (home / ".claude/skills/review/SKILL.md").is_file()
     assert "[mcp_servers.lean-lsp]" in codex.read_text()
-    switch = run("work go", "--plan").stderr
-    assert "unlink ~/.agents/skills/lean4" in switch
-    assert (shared / "lean4").is_symlink()
-    run("work go")
-    run("work go", "--check")
-    assert not (shared / "lean4").is_symlink()
-    assert not (home / ".claude/skills/lean4").is_symlink()
+    switch = run("essentials", "--plan").stderr
+    assert "compose ~/.agents/skills" in switch
+    assert (shared / "postgres-drizzle").is_dir()
+    run("essentials")
+    run("essentials", "--check")
+    assert not (shared / "postgres-drizzle").exists() and not (home / ".claude/skills/postgres-drizzle").exists()
+    assert (shared / "review/SKILL.md").is_file()
     assert (shared / "local/SKILL.md").read_text() == "local skill\n"
     assert project in codex.read_text() and "[mcp_servers.host]" in codex.read_text()
     assert "[mcp_servers.lean-lsp]" not in codex.read_text()
     settings = json.loads(claude.read_text())
     assert settings["model"] == "host" and settings["enabledPlugins"]["local@host"]
     assert "host-hook" in json.dumps(settings["hooks"])
-    assert settings["enabledPlugins"]["interface-design@interface-design"]
+    assert settings["enabledPlugins"]["interface-design@interface-design"] is False  # web bundle only
     assert json.loads(pi.read_text())["defaultProvider"] == "host"
     assert "npm:host-extension" in json.loads(pi.read_text())["packages"]
     assert json.loads(private.read_text())["providers"]["openrouter"]["apiKey"] == "fixture-provider"
@@ -65,12 +66,11 @@ def check(home):
     assert "customized Pi package" in run("essentials", ok=False).stderr
     assert json.loads(pi.read_text()) == settings
     write(pi, before_pi)
-    (shared / "research").unlink()
-    write(shared / "research/SKILL.md", "host-owned collision\n")
+    write(home / ".claude/skills/postgres-drizzle/SKILL.md", "host-owned collision\n")
     before = claude.read_bytes()
-    assert "research" in run("essentials", ok=False).stderr
+    assert "postgres-drizzle" in run("full", ok=False).stderr
     assert claude.read_bytes() == before
-    assert (shared / "research/SKILL.md").read_text() == "host-owned collision\n"
+    assert (home / ".claude/skills/postgres-drizzle/SKILL.md").read_text() == "host-owned collision\n"
 
 
 if __name__ == "__main__":

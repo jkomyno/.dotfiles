@@ -39,6 +39,8 @@ def inventory(root, home):
             state = "rendered; use just diff"
         elif mode == "fields" and path.is_file():
             state = "field-managed; use just diff"
+        elif mode == "composed" and path.is_dir():
+            state = "composed from the skills corpus"
         else:
             state = "unexpected local file"
         mappings.append({"path": str(path.relative_to(home)), "mode": mode, "state": state})
@@ -49,9 +51,8 @@ def inventory(root, home):
     for destination in read_names(scripts / "claude-skill-links.sh", "--list-configs"):
         record(destination, "fields", root / "target/home" / destination)
     for name in read_names(scripts / "claude-skill-links.sh", "--list"):
-        source = root / "target/home/.agents/skills" / name
         for parent in (".agents/skills", ".claude/skills"):
-            record(f"{parent}/{name}", "symlink", source)
+            record(f"{parent}/{name}", "composed", root / "vendor/skills")
 
     mapped = [home / item["path"] for item in mappings]
 

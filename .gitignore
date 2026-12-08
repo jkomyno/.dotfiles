@@ -356,4 +356,3 @@ Cargo.lock
 !target/home/**
 
 # Downloaded Impeccable engine; the managed launcher fetches it when needed.
-/target/home/.agents/skills/impeccable/scripts/bin/

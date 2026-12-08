@@ -87,9 +87,10 @@ auth-check:
 codex-review base="main":
     @scripts/dotfiles/codex-review-loop.sh --base "{{base}}"
 
-# Check vendored third-party agent skills against upstream.
-sync-skills-check:
-    @bash target/home/.agents/skills/sync-skills/scripts/sync.sh
+# Opt this machine into the private skills overlay, then recompose the skill views.
+skills-private:
+    @git submodule update --init --checkout vendor/skills-private
+    @bash scripts/dotfiles/claude-skill-links.sh
 
 # Benchmark interactive shell startup. Override with: just benchmark-shell zsh 20
 benchmark-shell shell="zsh" runs="10":

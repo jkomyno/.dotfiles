@@ -2,6 +2,7 @@
 """Converge the agent configuration owned by the selected dotfiles bundles."""
 import argparse
 import copy
+import fnmatch
 import json
 import os
 from pathlib import Path
@@ -16,19 +17,111 @@ except ImportError:  # Apple Command Line Tools ship Python 3.9.
     from pip._vendor import tomli as tomllib
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1] / "target/home"
+DOTFILES = HERE.parents[1]
+ROOT = DOTFILES / "target/home"
 HOME = Path.home()
 BUNDLES = os.environ["DOTFILES_BUNDLES"].split()
 SHARED = Path(".agents/skills")
 CLAUDE = Path(".claude/skills")
+# Each skill view is the jkomyno/skills corpus composed for one harness.
+# Codex, Pi and OpenCode read ~/.agents/skills; Claude Code reads ~/.claude/skills.
+VIEWS = {SHARED: "codex", CLAUDE: "claude-code"}
+MANIFEST_FILE = ".skills-compose.json"
+# Per-skill links that the retired linker created point here.
+RETIRED_SOURCE = ROOT / SHARED
 CONFIGS = (".claude/settings.json", ".codex/config.toml", ".pi/agent/settings.json",
            ".pi/agent/mcp.json", ".pi/agent/models.json", ".pi/agent/claude-bridge.json")
 SKILLS = json.loads((HERE / "agent-skills.json").read_text())
 MANIFEST = json.loads((HERE / "agent-plugins.json").read_text())
 
 
+def corpus_source():
+    """The public corpus checkout: DOTFILES_SKILLS_SOURCE, else the vendor/skills submodule."""
+    source = Path(os.environ.get("DOTFILES_SKILLS_SOURCE") or DOTFILES / "vendor/skills").expanduser()
+    if not (source / "scripts/skills_cli.py").is_file():
+        raise ValueError(f"skills corpus not found at {source}; run: git -C {DOTFILES} submodule update --init vendor/skills")
+    return source
+
+
+def corpus_overlays():
+    """Private overlays: DOTFILES_SKILLS_OVERLAY (colon-separated), else vendor/skills-private when checked out."""
+    configured = os.environ.get("DOTFILES_SKILLS_OVERLAY")
+    if configured is not None:
+        return [Path(p).expanduser() for p in configured.split(os.pathsep) if p]
+    private = DOTFILES / "vendor/skills-private"
+    return [private] if (private / "skills").is_dir() else []
+
+
+def niche_names(roots):
+    return sorted({p.parent.name for root in roots for p in (root / "skills/niche").glob("*/SKILL.md")})
+
+
+def selected_niche(roots):
+    """Niche skills the selected bundles compose even when their CLI is not on PATH."""
+    available = niche_names(roots)
+    patterns = [pattern for bundle in BUNDLES for pattern in SKILLS.get(bundle, [])]
+    return sorted({name for name in available for pattern in patterns if fnmatch.fnmatchcase(name, pattern)})
+
+
+def corpus_python():
+    """An interpreter for the corpus toolchain, which needs Python 3.11 or newer."""
+    if sys.version_info >= (3, 11):
+        return [sys.executable]
+    for minor in range(15, 10, -1):
+        found = shutil.which(f"python3.{minor}")
+        if found:
+            return [found]
+    mise = shutil.which("mise") or str(HOME / ".local/bin/mise")
+    return [mise, "exec", "python@3", "--", "python3"]
+
+
+def compose(harness, view, dry_run):
+    source = corpus_source()
+    overlays = corpus_overlays()
+    command = [*corpus_python(), "-B", str(source / "scripts/skills_cli.py"), "--root", str(source)]
+    for overlay in overlays:
+        command += ["--overlay", str(overlay)]
+    command += ["compose", "--harness", harness, "--out", str(view), "--json"]
+    niche = selected_niche([source, *overlays])
+    if niche:
+        command += ["--with-niche", *niche]
+    if dry_run:
+        command.append("--dry-run")
+    result = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise ValueError(f"composing {harness} skills into {view} failed: {result.stderr.strip()}")
+    return json.loads(result.stdout)
+
+
+def composed_manifest(view):
+    try:
+        return json.loads((view / MANIFEST_FILE).read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def retired_link(rel, path):
+    """A per-skill link the retired linker owned: same name, into the old source tree.
+
+    A Claude link into the shared view is retired only when what it points at is
+    gone, was itself a retired link, or is now a composed copy. A link to a
+    host-owned skill there (one another tool installed) stays.
+    """
+    if not path.is_symlink():
+        return False
+    target = immediate_link_target(path)
+    if target == RETIRED_SOURCE / path.name:
+        return True
+    shared = HOME / SHARED / path.name
+    if rel != CLAUDE or target != shared:
+        return False
+    composed = (composed_manifest(HOME / SHARED) or {}).get("skills", [])
+    return not shared.exists() or retired_link(SHARED, shared) or path.name in composed
+
+
 def selected_skills():
-    return sorted(name for bundle in BUNDLES for name in SKILLS[bundle])
+    plan = compose(VIEWS[SHARED], HOME / SHARED, dry_run=True)
+    return sorted(entry["name"] for entry in plan["placed"])
 
 
 def command_available(name):
@@ -70,41 +163,31 @@ def check_parents(path):
 
 
 def skill_changes():
-    selected = set(selected_skills())
-    catalog = {name for names in SKILLS.values() for name in names}
-    for rel in (SHARED, CLAUDE):
+    for rel, harness in VIEWS.items():
         view = HOME / rel
-        source = ROOT / SHARED
         check_parents(view)
         legacy = view.is_symlink()
         if legacy:
-            allowed = [source] + ([HOME / SHARED] if rel == CLAUDE else [])
+            allowed = [RETIRED_SOURCE] + ([HOME / SHARED] if rel == CLAUDE else [])
             if immediate_link_target(view) not in allowed:
                 raise ValueError(f"host-owned skill directory link: {view}")
         elif view.exists() and not view.is_dir():
             raise ValueError(f"expected skill directory at {view}")
-        if legacy or not view.is_dir():
+        pending = legacy or not view.is_dir()
+        if pending:
             yield ("directory", view, None, os.readlink(view) if legacy else None)
-        existing = set() if legacy or not view.is_dir() else {p.name for p in view.iterdir()}
-        for name in sorted(selected | existing):
-            path = view / name
-            target = source / name if rel == SHARED else Path("..", "..", SHARED, name)
-            owned = (name in existing and path.is_symlink() and
-                     immediate_link_target(path) in ([source / name] if rel == SHARED else
-                                                 [source / name, HOME / SHARED / name]))
-            if name not in selected:
-                if owned:
+        else:
+            for path in sorted(view.iterdir()):
+                if retired_link(rel, path):
+                    pending = True
                     yield ("unlink", path, None, os.readlink(path))
-                elif name in catalog:
-                    raise ValueError(f"host-owned skill shadows an excluded skill: {path}")
-            elif not (source / name / "SKILL.md").is_file():
-                raise ValueError(f"listed skill is missing: {source/name}")
-            elif name not in existing:
-                yield ("link", path, target, None)
-            elif not owned:
-                raise ValueError(f"host-owned skill conflicts with selection: {path}")
-            elif os.readlink(path) != str(target):
-                yield ("link", path, target, os.readlink(path))
+        if not pending:
+            plan = compose(harness, view, dry_run=True)
+            current = composed_manifest(view) or {}
+            placed = sorted(entry["dest"] for entry in plan["placed"])
+            if current.get("fingerprint") == plan["fingerprint"] and current.get("skills") == placed:
+                continue
+        yield ("compose", view, harness, None)
 
 
 def fill_defaults(local, defaults):
@@ -267,12 +350,10 @@ def apply_change(action, path, value, expected_link):
         if path.is_symlink():
             path.unlink()
         path.mkdir()
-    elif action == "link":
-        if path.is_symlink():
-            path.unlink()
-        path.symlink_to(value)
     elif action == "unlink":
         path.unlink()
+    elif action == "compose":
+        compose(value, path, dry_run=False)
 
 
 def main():

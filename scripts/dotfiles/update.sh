@@ -7,7 +7,7 @@
 #   formulae  Converge and upgrade nanobrew exceptional formulae (macOS).
 #   plugins   Register/update managed coding-agent marketplaces and Pi extensions.
 #   vscode    Install managed VS Code extensions that are missing.
-#   skills    Report vendored agent-skill drift vs upstream (apply via /sync-skills).
+#   skills    Move the skills corpus submodules to origin/main and recompose the skill views.
 #   codex     Upgrade just the Codex CLI via mise (subset of `mise`).
 #   pi        Upgrade just the pi coding agent via mise (subset of `mise`).
 #   self      Pull, re-apply mise bootstrap dotfiles, then restore agent adapters.
@@ -16,7 +16,7 @@
 # Each component mutates its own store, not just tracked files: `mise` upgrades
 # selected tools to their locked versions, `casks`/`formulae` update
 # installed apps, `plugins` updates managed agent plugin state under $HOME,
-# `skills` only reports. Only `self` re-applies managed dotfiles to $HOME (via
+# `skills` moves the vendor/skills submodules and leaves the new pointers to commit. Only `self` re-applies managed dotfiles to $HOME (via
 # `mise bootstrap dotfiles apply`, which won't overwrite whole-file targets without --force).
 #
 # Usage:
@@ -221,25 +221,40 @@ update_vscode() {
   fi
 }
 
+skills_submodules() {
+  local path
+  for path in vendor/skills vendor/skills-private; do
+    [[ -e "${DOTFILES_ROOT}/${path}/.git" ]] && printf '%s\n' "${path}"
+  done
+}
+
 update_skills() {
   if profile_has system-engineering; then
     bash "${DOTFILES_ROOT}/target/home/.local/bin/pstack-skill" check || warn "skills: pstack upstream check failed"
   fi
-  if [[ "${DOTFILES_PROFILE}" != full ]]; then
-    bash "${SCRIPT_DIR}/claude-skill-links.sh" --plan
-    return
+  local path behind rc=0
+  while IFS= read -r path; do
+    if ! git -C "${DOTFILES_ROOT}/${path}" fetch --quiet origin main; then
+      warn "skills: could not fetch ${path}"
+      rc=1
+      continue
+    fi
+    behind="$(git -C "${DOTFILES_ROOT}/${path}" rev-list --count HEAD..FETCH_HEAD)"
+    if [[ "${behind}" == 0 ]]; then
+      info "skills: ${path} is current"
+    elif [[ "${CHECK_ONLY}" == true ]]; then
+      info "skills: ${path} is ${behind} commit(s) behind origin/main"
+    else
+      log "skills: moving ${path} to origin/main (${behind} new commit(s)); commit the submodule pointer"
+      git -C "${DOTFILES_ROOT}/${path}" -c advice.detachedHead=false checkout --quiet FETCH_HEAD || rc=1
+    fi
+  done < <(skills_submodules)
+  if [[ "${CHECK_ONLY}" == true ]]; then
+    bash "${SCRIPT_DIR}/claude-skill-links.sh" --plan || rc=1
+  else
+    bash "${SCRIPT_DIR}/claude-skill-links.sh" || rc=1
   fi
-  local sync="${DOTFILES_ROOT}/target/home/.agents/skills/sync-skills/scripts/sync.sh"
-  [[ -f "${sync}" ]] || {
-    warn "skills: sync-skills not found"
-    return 0
-  }
-  # No --keep-upstream: this is a report; the interactive /sync-skills workflow
-  # is what retains upstream clones for inspection. Keeping them here would leak
-  # temp clones on every (including non-mutating) run.
-  log "skills: analysing vendored skills vs upstream (read-only)"
-  bash "${sync}" || warn "skills: sync analysis reported issues"
-  info "skills: apply non-trivial merges with the /sync-skills agent workflow"
+  return "${rc}"
 }
 
 # self is two phases so `all` can pull BEFORE updating tools/plugins (so they
@@ -259,6 +274,11 @@ self_pull() {
     warn "self: git pull --ff-only failed"
     return 1
   fi
+  # Follow pointer changes the pull brought. The private overlay stays opt-in.
+  local path
+  while IFS= read -r path; do
+    git -C "${DOTFILES_ROOT}" submodule update --checkout "${path}" || warn "self: could not update ${path}"
+  done < <(skills_submodules)
 }
 
 self_apply() {

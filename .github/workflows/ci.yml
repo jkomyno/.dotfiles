@@ -27,6 +27,9 @@ jobs:
             os: ubuntu-24.04
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          # vendor/skills only; vendor/skills-private is update = none.
+          submodules: true
 
       # Use the repo's own bootstrap installer so CI exercises the same
       # pinned mise binary that setup.sh installs on a fresh machine.

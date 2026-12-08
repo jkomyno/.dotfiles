@@ -147,45 +147,36 @@ verify_json() {
 }
 
 verify_agent_skill_links() {
-  if [[ -L "${check_home}/.agents/skills" || ! -d "${check_home}/.agents/skills" ]]; then
-    error "shared skills must be a directory with per-skill links"
-    return 1
-  fi
-
-  if [[ -L "${check_home}/.claude/skills" || ! -d "${check_home}/.claude/skills" ]]; then
-    error "Claude skills must remain a real directory for host-specific entries"
-    return 1
-  fi
-
-  if [[ ! -f "${check_home}/.agents/skills/sync-skills/SKILL.md" ]]; then
-    error "canonical agent skills symlink does not expose sync-skills"
-    return 1
-  fi
+  local view
+  for view in .agents/skills .claude/skills; do
+    if [[ -L "${check_home}/${view}" || ! -d "${check_home}/${view}" ]]; then
+      error "${view} must be a real directory holding the composed corpus"
+      return 1
+    fi
+    if [[ ! -f "${check_home}/${view}/.skills-compose.json" || -L "${check_home}/${view}/review" ||
+      ! -f "${check_home}/${view}/review/SKILL.md" ]]; then
+      error "${view} does not hold a composed copy of the review router"
+      return 1
+    fi
+  done
 
   if [[ "$(<"${check_home}/.claude/skills/looper/SKILL.md")" != "local-only" ]]; then
-    error "Claude skill linking replaced the local-only looper skill"
+    error "skill composition replaced the local-only looper skill"
     return 1
   fi
 
   if [[ "$(readlink "${check_home}/.claude/skills/plugin-owned")" != "${check_home}/plugin-skills" ]]; then
-    error "Claude skill linking replaced the host-owned plugin symlink"
+    error "skill composition replaced the host-owned plugin symlink"
     return 1
   fi
 
-  if [[ "$(readlink "${check_home}/.claude/skills/alias-sync")" != "../../.agents/skills/sync-skills" ]]; then
-    error "Claude skill linking removed a host-owned alias into managed skills"
+  if [[ "$(readlink "${check_home}/.claude/skills/alias-review")" != "../../.agents/skills/review" ]]; then
+    error "skill composition removed a host-owned alias into the shared view"
     return 1
   fi
 
   if [[ -e "${check_home}/.claude/skills/retired" || -L "${check_home}/.claude/skills/retired" ]]; then
-    error "Claude skill linking preserved a stale managed link"
-    return 1
-  fi
-
-  [[ "${check_home}/.claude/skills/sync-skills" -ef "${DOTFILES_ROOT}/target/home/.agents/skills/sync-skills" ]]
-
-  if [[ ! -f "${check_home}/.claude/skills/sync-skills/SKILL.md" ]]; then
-    error "Claude skill links do not expose sync-skills"
+    error "skill composition preserved a link the retired per-skill linker owned"
     return 1
   fi
 }
@@ -195,7 +186,7 @@ seed_local_claude_skill() {
   printf 'local-only\n' >"${check_home}/.claude/skills/looper/SKILL.md"
   printf 'plugin-owned\n' >"${check_home}/plugin-skills/SKILL.md"
   ln -s "${check_home}/plugin-skills" "${check_home}/.claude/skills/plugin-owned"
-  ln -s "../../.agents/skills/sync-skills" "${check_home}/.claude/skills/alias-sync"
+  ln -s "../../.agents/skills/review" "${check_home}/.claude/skills/alias-review"
   ln -s "../../.agents/skills/retired" "${check_home}/.claude/skills/retired"
 }
 
@@ -230,7 +221,7 @@ verify_legacy_directory_link_migration() {
     error "legacy Claude skills link was not migrated to a real directory"
     return 1
   fi
-  [[ -L "${legacy_home}/.claude/skills/sync-skills" ]] || return 1
+  [[ -f "${legacy_home}/.claude/skills/review/SKILL.md" && ! -L "${legacy_home}/.claude/skills/review" ]] || return 1
   run_claude_skill_links "${legacy_home}" --check
 }
 

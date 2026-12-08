@@ -48,7 +48,7 @@ check_required_files() {
     "target/home/.zshenv"
     "target/home/.zshrc"
     "target/home/.agents/AGENTS.md"
-    "target/home/.agents/skills/sync-skills/SKILL.md"
+    "vendor/skills/scripts/skills_cli.py"
     "target/home/.claude/CLAUDE.md"
     "target/home/.claude/hooks/block-claude-attribution.sh"
     "target/home/.claude/hooks/guard-rm.py"
@@ -164,32 +164,26 @@ check_removed_home_tree_absent() {
 }
 
 check_agent_skill_files() {
-  local source_entry
-  local skill
-  while IFS= read -r source_entry; do
-    skill="${source_entry##*/}"
-    if [[ -L "${source_entry}" ]]; then
-      hard_fail "target/home/.agents/skills/${skill} must be a real directory, not a symlink"
-    elif [[ ! -d "${source_entry}" ]]; then
-      hard_fail "target/home/.agents/skills/${skill} is not a directory"
-    elif [[ -f "${source_entry}/SKILL.md" ]]; then
-      pass "target/home/.agents/skills/${skill}/SKILL.md exists"
-    else
-      hard_fail "target/home/.agents/skills/${skill}/SKILL.md is missing"
-    fi
-  done < <(find "${DOTFILES_ROOT}/target/home/.agents/skills" -maxdepth 1 -mindepth 1 -print | sort)
-
-  local catalog source_names
-  if ! catalog="$(DOTFILES_SELECTION=full "${SCRIPT_DIR}/claude-skill-links.sh" --list)"; then
-    hard_fail "could not load the full skill catalog"
+  if [[ -e "${DOTFILES_ROOT}/target/home/.agents/skills" ]]; then
+    hard_fail "retired skill source tree still exists: target/home/.agents/skills (skills live in vendor/skills)"
+  else
+    pass "retired skill source tree is absent"
+  fi
+  if [[ -f "${DOTFILES_ROOT}/vendor/skills/scripts/skills_cli.py" ]]; then
+    pass "vendor/skills is checked out"
+  else
+    hard_fail "vendor/skills is not checked out; run: git submodule update --init vendor/skills"
     return
   fi
-  source_names="$(find "${DOTFILES_ROOT}/target/home/.agents/skills" -mindepth 2 -maxdepth 2 \
-    -name SKILL.md -type f | sed 's|/SKILL.md$||; s|.*/||' | LC_ALL=C sort)"
-  if [[ "${source_names}" == "${catalog}" ]]; then
-    pass "every source skill has one bundle owner"
+  if [[ -d "${DOTFILES_ROOT}/vendor/skills-private/skills" ]]; then
+    pass "vendor/skills-private is checked out and layered on the public corpus"
   else
-    hard_fail "full skill catalog differs from the source tree"
+    info "vendor/skills-private is not checked out (optional; run: just skills-private)"
+  fi
+  if DOTFILES_SELECTION=full "${SCRIPT_DIR}/claude-skill-links.sh" --list >/dev/null; then
+    pass "the skills corpus composes for the full profile"
+  else
+    hard_fail "the skill views do not compose; see the error above"
   fi
 }
 

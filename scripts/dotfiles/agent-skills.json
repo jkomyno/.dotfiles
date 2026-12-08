@@ -1,83 +1,27 @@
 {
   "essentials": [
-    "agent-harness",
-    "codebase-design",
-    "composio-cli",
-    "composio-pr",
-    "create-cli",
-    "domain-modeling",
-    "handoff",
-    "jk-work-writing",
-    "pr-description",
-    "pr-janitor",
-    "research",
-    "ship-it",
-    "using-exe-dev"
+    "composio-pr"
   ],
   "web": [
-    "impeccable",
     "postgres-drizzle"
   ],
   "go": [],
   "system-engineering": [
+    "aws-*",
     "amazon-bedrock",
-    "aws-ai-ml",
-    "aws-auth",
-    "aws-billing-and-cost-management",
-    "aws-blocks",
-    "aws-cdk",
-    "aws-cloudformation",
-    "aws-compute",
-    "aws-containers",
-    "aws-database",
-    "aws-deployment",
-    "aws-iam",
-    "aws-messaging-and-streaming",
-    "aws-networking",
-    "aws-observability",
-    "aws-sdk-js-v3-usage",
-    "aws-sdk-python-usage",
-    "aws-sdk-swift-usage",
-    "aws-security",
-    "aws-serverless",
-    "aws-storage",
     "launch-with-aws",
+    "setting-up-cloudwatch-observability",
+    "signing-in-to-aws",
     "lean4",
     "proof-skills",
     "pstack",
-    "security-audit",
-    "setting-up-cloudwatch-observability",
-    "signing-in-to-aws"
+    "bro",
+    "potetomode"
   ],
   "machine-learning": [
-    "grpo-rlvr-training",
-    "inference-optimisation",
-    "lfd-design",
-    "modal-serverless-gpu",
-    "peft-fine-tuning",
-    "pytorch-patterns"
+    "modal-serverless-gpu"
   ],
   "personal-extras": [
-    "bro",
-    "commit-often",
-    "explain-interface",
-    "find-skills",
-    "grill-with-docs",
-    "grilling",
-    "improve",
-    "improve-codebase-architecture",
-    "jk-build",
-    "jk-cli",
-    "jk-editorial",
-    "jk-review",
-    "jk-writing-style",
-    "no-slop",
-    "pitching-tech-cfps",
-    "potetomode",
-    "socratic-tutor",
-    "sync-skills",
-    "traits-review",
-    "unlazy",
-    "wayfinder"
+    "jk-cli"
   ]
 }
