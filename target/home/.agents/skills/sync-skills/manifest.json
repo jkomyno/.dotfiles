@@ -12,6 +12,10 @@
       "repo": "https://github.com/jakubkrehel/skills.git",
       "path": "skills/explain-interface"
     },
+    "socratic-tutor": {
+      "repo": "https://github.com/janestreet/agent_skills.git",
+      "path": "socratic-tutor"
+    },
     "inference-optimisation": {
       "repo": "https://github.com/sybil-solutions/inference-optimisation-skill.git",
       "path": "skills/inference-optimisation"

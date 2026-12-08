@@ -50,8 +50,12 @@
     "signing-in-to-aws"
   ],
   "machine-learning": [
+    "grpo-rlvr-training",
     "inference-optimisation",
-    "lfd-design"
+    "lfd-design",
+    "modal-serverless-gpu",
+    "peft-fine-tuning",
+    "pytorch-patterns"
   ],
   "personal-extras": [
     "bro",
@@ -70,6 +74,7 @@
     "no-slop",
     "pitching-tech-cfps",
     "potetomode",
+    "socratic-tutor",
     "sync-skills",
     "traits-review",
     "unlazy",
