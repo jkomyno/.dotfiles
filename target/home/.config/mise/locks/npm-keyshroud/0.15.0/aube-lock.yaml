@@ -9,13 +9,13 @@ importers:
   .:
     dependencies:
       keyshroud:
-        specifier: 0.13.0
-        version: 0.13.0
+        specifier: 0.15.0
+        version: 0.15.0
 
 packages:
 
-  keyshroud@0.13.0:
-    resolution: {integrity: sha512-yYMWbpmWscysgqY09SjWSNFE9IO0lnoIboJXMxJkDc1xE1Zw50/DzyWHU0yp4XR1ObrUve+yXh+10Olwi99JWg==}
+  keyshroud@0.15.0:
+    resolution: {integrity: sha512-RJYSf6OvKG2Yo8tF5DfoVLIxSESMPLm7EG+5EvPEJdnayc334DQusLBftsowvFaUgeAtr7rnOeh6Qz6t4hNlcw==}
     engines: {node: '>=18.19.0'}
     hasBin: true
     peerDependencies:
@@ -32,4 +32,4 @@ packages:
 
 snapshots:
 
-  keyshroud@0.13.0: {}
+  keyshroud@0.15.0: {}

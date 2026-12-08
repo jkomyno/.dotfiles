@@ -2,6 +2,6 @@
   "name": "mise-npm-install",
   "private": true,
   "dependencies": {
-    "@getpaseo/cli": "0.16.0"
+    "npm": "12.2.3"
   }
 }
