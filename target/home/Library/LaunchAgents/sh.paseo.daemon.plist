@@ -10,7 +10,7 @@
   paseo is a mise tool (npm:@getpaseo/cli). It is launched via `mise exec` with an
   explicit backend rather than a shim, because a shim is not always generated
   (e.g. on activate-mode machines) whereas `mise exec npm:@getpaseo/cli` always
-  resolves. The daemon run command keeps the supervisor in the foreground.
+  resolves. `daemon run` keeps the process in the foreground for launchd.
   Paseo binds loopback by default; use SSH forwarding for remote access.
   Load/manage/pair it with `just paseo`.
 -->
