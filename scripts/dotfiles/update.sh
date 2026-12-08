@@ -3,7 +3,7 @@
 #
 # Components:
 #   mise      Install active tools at their locked versions.
-#   casks     Converge and upgrade nanobrew GUI apps and fonts (macOS).
+#   casks     Install Fairy Cursor and update the full profile’s nanobrew apps and fonts (macOS).
 #   formulae  Converge and upgrade nanobrew exceptional formulae (macOS).
 #   plugins   Register/update managed coding-agent marketplaces and Pi extensions.
 #   vscode    Install managed VS Code extensions that are missing.
@@ -168,6 +168,11 @@ update_bundle() {
 }
 
 update_casks() {
+  is_macos || return 0
+  local check_flag=""
+  if [[ "${CHECK_ONLY}" == true ]]; then check_flag=--check; fi
+  "${DOTFILES_ROOT}/tasks/install/macos/fairy-cursor" ${check_flag:+"$check_flag"} || return 1
+  [[ "${DOTFILES_PROFILE}" == full ]] || return 0
   update_bundle "casks" "${DOTFILES_ROOT}/install/macos/common/nanobrew-casks.Brewfile" "cask"
 }
 
@@ -283,7 +288,7 @@ update_self() {
 
 run_component() {
   case "$1" in
-    casks|formulae|vscode)
+    formulae|vscode)
       if [[ "${DOTFILES_PROFILE}" != full ]]; then info "$1: skipped (full profile only)"; return 0; fi ;;
   esac
   case "$1" in

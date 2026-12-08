@@ -10,6 +10,8 @@ cask "font-jetbrains-mono"
 cask "brave-browser"
 cask "google-chrome"
 
+# Fairy Cursor has no published cask. The essentials profile uses tasks/install/macos/fairy-cursor.
+
 # Core apps
 cask "bettershot"
 cask "discord"

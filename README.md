@@ -316,7 +316,7 @@ Repeat `--with` to add `web`, `go`, `system-engineering`, or `machine-learning`.
 After the managed files apply, explicit setup saves the selection in `~/.config/dotfiles/profile`. Run setup again to switch.
 SSH shells, services and updates use that file. Projects can still use `mise -E ci` and local version pins.
 Selecting fewer bundles narrows future installs and the managed skill view. Installed tools and optional files stay on disk.
-macOS desktop provisioning (apps, fonts, extensions and defaults) currently runs under `full`.
+On macOS 26 and newer, `essentials` installs [Fairy Cursor](https://github.com/Rrrima/fairy-cursor) from its signed release. Open it from Applications to grant Accessibility and Screen Recording permissions. The other desktop apps, fonts, extensions and defaults are part of `full`.
 
 Use `just diff`, `just update self`, or the staged setup to select optional native mise maps and reconcile agent settings.
 A raw mise apply loads only the base and automatic OS maps. Maintain shared versions with `just versions-update` on a full-catalog checkout.

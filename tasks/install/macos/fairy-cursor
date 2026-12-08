@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+#MISE description="Install Fairy Cursor on macOS 26 and newer"
+import argparse
+import ctypes
+import hashlib
+import os
+import platform
+import plistlib
+import subprocess
+import tempfile
+from pathlib import Path
+
+VERSION = "0.5.0"
+SHA256 = "2c21afbd7d0b87c8d63ea5d190f418ae81dad780bd39e610ab4fc4867dd412d3"
+APP = Path("/Applications/Fairy Cursor.app")
+
+
+def install(app, check):
+    if app.exists() or app.is_symlink():
+        with (app / "Contents/Info.plist").open("rb") as source:
+            info = plistlib.load(source)
+        if info["CFBundleIdentifier"] != "com.rima.fairycursor" or app.is_symlink():
+            raise SystemExit(f"Fairy Cursor: existing app at {app} is unmanaged")
+        installed = info["CFBundleShortVersionString"]
+        if tuple(map(int, installed.split("."))) >= tuple(map(int, VERSION.split("."))):
+            print(f"Fairy Cursor {installed} is installed")
+            return
+    print(f"Install Fairy Cursor {VERSION} in {app.parent}", flush=True)
+    if check:
+        return
+
+    with tempfile.TemporaryDirectory(dir=app.parent, prefix=".fairy-cursor-") as stage:
+        archive = Path(stage) / "fairy-cursor.zip"
+        url = f"https://github.com/Rrrima/fairy-cursor/releases/download/v{VERSION}/fairy-cursor.zip"
+        subprocess.run(["curl", "-fsSL", "--retry", "3", "-o", archive, url], check=True)
+        if hashlib.sha256(archive.read_bytes()).hexdigest() != SHA256:
+            raise SystemExit("Fairy Cursor archive checksum mismatch")
+        subprocess.run(["ditto", "-xk", archive, stage], check=True)
+        candidate = Path(stage) / app.name
+        subprocess.run(["codesign", "--verify", "--deep", "--strict", candidate], check=True)
+        if app.exists():
+            # Exchange complete bundles atomically. The previous version is now in stage.
+            libc = ctypes.CDLL("/usr/lib/libSystem.B.dylib", use_errno=True)
+            if libc.renamex_np(os.fsencode(candidate), os.fsencode(app), 0x2) != 0:  # RENAME_SWAP
+                raise OSError(ctypes.get_errno(), f"Could not replace {app}")
+        else:
+            candidate.rename(app)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Install the pinned Fairy Cursor release")
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    if platform.system() == "Darwin" and int(platform.mac_ver()[0].split(".")[0]) >= 26:
+        install(APP, args.check)
+    else:
+        print("Skipping Fairy Cursor (requires macOS 26 or newer)")

@@ -34,6 +34,9 @@ prepare_fixture() {
     "${fixture_root}/repo/scripts/dotfiles" \
     "${fixture_root}/repo/install/common"
 
+  mkdir -p "${fixture_root}/repo/tasks/install/macos"
+  write_executable "${fixture_root}/repo/tasks/install/macos/fairy-cursor" '#!/usr/bin/env bash' \
+    'printf "fairy-cursor:%s\n" "$*" >>"${UPDATE_CHECK_LOG}"'
   mkdir -p "${fixture_root}/repo/target/home/.config/mise"
   cp "${DOTFILES_MISE_DIR}/dotfiles-profile.sh" "${fixture_root}/repo/target/home/.config/mise/"
   cp "${SCRIPT_DIR}/dotfiles.sh" "${fixture_root}/repo/scripts/dotfiles/"
@@ -169,6 +172,14 @@ check_bundle_upgrades() {
   grep -qxF 'nb:outdated --cask handy' "${fixture_log}"
   if grep -qF 'nb:upgrade' "${fixture_log}"; then
     error "cask update preview performed an upgrade"
+    return 1
+  fi
+
+  : >"${fixture_log}"
+  DOTFILES_SELECTION=essentials run_update --check casks
+  grep -qxF 'fairy-cursor:--check' "${fixture_log}"
+  if grep -q '^nb:' "${fixture_log}"; then
+    error "essentials selected full-profile casks"
     return 1
   fi
 
