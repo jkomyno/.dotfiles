@@ -8,8 +8,6 @@ mr-boxington = "latest"
 # content-addressed compilation cache across projects and worktrees with
 # budgeted collection of managed target/ directories (docs: mr-boxington.jdx.dev).
 rust = { version = "stable", targets = "wasm32-unknown-unknown", mr_boxington = true }
-erlang = "29.1.2"
-elixir = "1.20.5-otp-29"
 # https://nox.thea.codes - Python task automation driven by noxfile.py sessions
 "pipx:nox" = "latest"
 # https://github.com/oOo0oOo/lean-lsp-mcp - Lean language server tools for agents

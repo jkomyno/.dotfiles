@@ -128,6 +128,5 @@ jobs:
 
           DOTFILES_SELECTION=work scripts/dotfiles/versions.sh --sync aqua:fish-shell/fish-shell
           DOTFILES_SELECTION=work mise --locked exec aqua:fish-shell/fish-shell -- fish --version
-          DOTFILES_SELECTION=full scripts/dotfiles/versions.sh --sync erlang
-          DOTFILES_SELECTION=full mise --locked exec erlang -- erl +S 2:2 -noshell -eval \
-            '{ok, _} = application:ensure_all_started(ssl), 32 = byte_size(crypto:hash(sha256, <<"dotfiles">>)), halt().'
+          DOTFILES_SELECTION=full scripts/dotfiles/versions.sh --sync shellcheck
+          DOTFILES_SELECTION=full mise --locked exec shellcheck -- shellcheck --version

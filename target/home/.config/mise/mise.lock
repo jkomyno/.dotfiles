@@ -2112,49 +2112,6 @@ url = "https://github.com/DopplerHQ/cli/releases/download/3.77.1/doppler_3.77.1_
 url_api = "https://api.github.com/repos/DopplerHQ/cli/releases/assets/666340971"
 provenance = "github-attestations"
 
-[[tools.elixir]]
-version = "1.20.5-otp-29"
-backend = "core:elixir"
-specifiers = ["1.20.5-otp-29"]
-
-[tools.elixir."platforms.linux-arm64"]
-checksum = "sha256:f424d6f0bb710a1d4898f2645d8ad6cab3f5eab8d71848c0dda2579d3a8e8a06"
-url = "https://builds.hex.pm/builds/elixir/v1.20.5-otp-29.zip"
-
-[tools.elixir."platforms.linux-x64"]
-checksum = "sha256:f424d6f0bb710a1d4898f2645d8ad6cab3f5eab8d71848c0dda2579d3a8e8a06"
-url = "https://builds.hex.pm/builds/elixir/v1.20.5-otp-29.zip"
-
-[tools.elixir."platforms.macos-arm64"]
-checksum = "blake3:b64530100757d9602b54c0826f5938732b2b8fc5fe45a20962881d792db9e879"
-url = "https://builds.hex.pm/builds/elixir/v1.20.5-otp-29.zip"
-
-[[tools.erlang]]
-version = "29.1.2"
-backend = "core:erlang"
-specifiers = ["29.1.2"]
-
-[tools.erlang.options]
-precompiled_os = "ubuntu-22.04"
-
-[tools.erlang."platforms.linux-arm64"]
-checksum = "sha256:8e16954a07278e83de260489ed4af9bcca0e22ab7e99eb11de781ec6f01e95d9"
-url = "https://builds.hex.pm/builds/otp/arm64/ubuntu-22.04/OTP-29.1.2.tar.gz"
-
-[tools.erlang."platforms.linux-x64"]
-checksum = "sha256:1df9e6285b4d14319a789176db60c273131abebdfa6b5474a084dba49b0e54a2"
-url = "https://builds.hex.pm/builds/otp/amd64/ubuntu-22.04/OTP-29.1.2.tar.gz"
-
-[[tools.erlang]]
-version = "29.1.2"
-backend = "core:erlang"
-specifiers = ["29.1.2"]
-
-[tools.erlang."platforms.macos-arm64"]
-checksum = "sha256:579af3bb043e0692503f7f24c6e65b620bdf1802a13567a7247d1d18f1ec5470"
-url = "https://github.com/erlef/otp_builds/releases/download/OTP-29.1.2/otp-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/erlef/otp_builds/releases/assets/640679208"
-
 [[tools.fd]]
 version = "10.5.2"
 backend = "aqua:sharkdp/fd"
