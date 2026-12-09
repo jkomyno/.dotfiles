@@ -11,13 +11,13 @@
 #   codex     Upgrade just the Codex CLI via mise (subset of `mise`).
 #   pi        Upgrade just the pi coding agent via mise (subset of `mise`).
 #   self      Pull, re-apply mise bootstrap dotfiles, then restore agent adapters.
-#   all       Everything above in a safe order (default).
+#   all       Update every managed layer from the checked-in revisions (default).
 #
 # Each component mutates its own store, not just tracked files: `mise` upgrades
 # selected tools to their locked versions, `casks`/`formulae` update
 # installed apps, `plugins` updates managed agent plugin state under $HOME,
-# `skills` moves the vendor/skills submodules and leaves the new pointers to commit. Only `self` re-applies managed dotfiles to $HOME (via
-# `mise bootstrap dotfiles apply`, which won't overwrite whole-file targets without --force).
+# and explicit `skills` updates leave the new submodule pointers to commit.
+# `all` and `self` re-apply managed dotfiles via `mise bootstrap dotfiles apply`.
 #
 # Usage:
 #   scripts/dotfiles/update.sh [--check] [COMPONENT ...]
@@ -43,6 +43,7 @@ usage() {
 Usage: scripts/dotfiles/update.sh [--check] [COMPONENT ...]
 
 Update every managed layer of these dotfiles with one interface.
+The default follows checked-in skills revisions. Select skills to advance to origin/main.
 
 Components: all (default) mise casks formulae plugins vscode skills codex pi self
 
@@ -233,26 +234,45 @@ skills_submodules() {
   done
 }
 
-update_skills() {
+check_pstack() {
   if profile_has system-engineering; then
     bash "${DOTFILES_ROOT}/target/home/.local/bin/pstack-skill" check || warn "skills: pstack upstream check failed"
   fi
-  local path behind rc=0
+}
+
+update_skills() {
+  check_pstack
+  local path repo upstream worktree rc=0
   while IFS= read -r path; do
-    if ! git -C "${DOTFILES_ROOT}/${path}" fetch --quiet origin main; then
+    repo="${DOTFILES_ROOT}/${path}"
+    if [[ "${CHECK_ONLY}" == true ]]; then
+      if ! upstream="$(git -C "${repo}" ls-remote --exit-code origin refs/heads/main)"; then
+        warn "skills: could not check upstream for ${path}"
+        rc=1
+      elif [[ "${upstream%%[[:space:]]*}" == "$(git -C "${repo}" rev-parse HEAD)" ]]; then
+        info "skills: ${path} is current"
+      else
+        info "skills: ${path} differs from upstream (origin/main is ${upstream%%[[:space:]]*})"
+      fi
+      continue
+    fi
+    if ! git -C "${repo}" fetch --quiet origin refs/heads/main; then
       warn "skills: could not fetch ${path}"
       rc=1
       continue
     fi
-    behind="$(git -C "${DOTFILES_ROOT}/${path}" rev-list --count HEAD..FETCH_HEAD)"
-    if [[ "${behind}" == 0 ]]; then
-      info "skills: ${path} is current"
-    elif [[ "${CHECK_ONLY}" == true ]]; then
-      info "skills: ${path} is ${behind} commit(s) behind origin/main"
-    else
-      log "skills: moving ${path} to origin/main (${behind} new commit(s)); commit the submodule pointer"
-      git -C "${DOTFILES_ROOT}/${path}" -c advice.detachedHead=false checkout --quiet FETCH_HEAD || rc=1
+    if git -C "${repo}" merge-base --is-ancestor FETCH_HEAD HEAD; then
+      info "skills: ${path} already contains origin/main"
+      continue
     fi
+    if ! worktree="$(GIT_OPTIONAL_LOCKS=0 git -C "${repo}" status --porcelain --ignore-submodules=none --untracked-files=normal)" ||
+      [[ -n "${worktree}" ]] || ! git -C "${repo}" merge-base --is-ancestor HEAD FETCH_HEAD; then
+      warn "skills: ${path} has local changes or diverged from origin/main"
+      rc=1
+      continue
+    fi
+    log "skills: moving ${path} to origin/main; commit the submodule pointer"
+    git -C "${repo}" checkout --quiet --detach FETCH_HEAD || rc=1
   done < <(skills_submodules)
   if [[ "${CHECK_ONLY}" == true ]]; then
     bash "${SCRIPT_DIR}/claude-skill-links.sh" --plan || rc=1
@@ -266,13 +286,15 @@ update_skills() {
 # install from the freshest manifests) and apply AFTER (so fresh configs
 # are deployed). The standalone `self` component runs both.
 self_pull() {
-  if [[ -n "$(git -C "${DOTFILES_ROOT}" status --porcelain 2>/dev/null)" ]]; then
+  local worktree
+  worktree="$(GIT_OPTIONAL_LOCKS=0 git -C "${DOTFILES_ROOT}" status --porcelain --ignore-submodules=none --untracked-files=normal)" || return 1
+  if [[ -n "${worktree}" ]]; then
     warn "self: working tree is dirty; skipping 'git pull' to avoid clobbering changes"
     return 0
   fi
   if [[ "${CHECK_ONLY}" == true ]]; then
     info "self: would run 'git pull --ff-only'"
-    git -C "${DOTFILES_ROOT}" fetch --dry-run 2>&1 | sed 's/^/  /' || true
+    git -C "${DOTFILES_ROOT}" fetch --dry-run --no-write-fetch-head 2>&1 | sed 's/^/  /' || true
     return 0
   fi
   if ! git -C "${DOTFILES_ROOT}" pull --ff-only; then
@@ -327,16 +349,15 @@ run_component() {
     skills) update_skills ;;
     self) update_self ;;
     all)
-      # Pull the checkout first so every layer uses the freshest manifests, then
-      # update tools/packages, report skill drift, and apply managed files. Agent
-      # plugins converge after the managed settings are available.
+      # Pull the checkout and its skills pins first, then update tools/packages.
+      # Apply managed files and skill views before updating agent plugins.
       # Each step is fault-tolerant: one failure warns and the rest still run.
       self_pull || record_failure "update: self (pull) reported issues"
       update_mise || record_failure "update: mise component reported issues"
       run_component casks || record_failure "update: casks component reported issues"
       run_component formulae || record_failure "update: formulae component reported issues"
       run_component vscode || record_failure "update: vscode component reported issues"
-      update_skills || record_failure "update: skills component reported issues"
+      check_pstack
       if self_apply; then
         update_plugins || record_failure "update: plugins component reported issues"
       else

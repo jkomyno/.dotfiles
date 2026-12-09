@@ -40,6 +40,8 @@ prepare_fixture() {
     'printf "fairy-cursor:%s\n" "$*" >>"${UPDATE_CHECK_LOG}"'
   mkdir -p "${fixture_root}/repo/target/home/.config/mise"
   cp "${DOTFILES_MISE_DIR}/dotfiles-profile.sh" "${fixture_root}/repo/target/home/.config/mise/"
+  mkdir -p "${fixture_root}/repo/target/home/.local/bin"
+  write_executable "${fixture_root}/repo/target/home/.local/bin/pstack-skill" '#!/usr/bin/env bash' '[[ "$*" == check ]]'
   cp "${SCRIPT_DIR}/dotfiles.sh" "${fixture_root}/repo/scripts/dotfiles/"
   write_executable "${fixture_root}/repo/scripts/dotfiles/claude-skill-links.sh" '#!/usr/bin/env bash' 'exit 0'
   cp "${SCRIPT_DIR}/update.sh" "${fixture_root}/repo/scripts/dotfiles/update.sh"
@@ -197,6 +199,112 @@ check_bundle_upgrades() {
   done
 }
 
+check_skill_pins() (
+  local repo="${fixture_root}/repo" skills_remote="${fixture_root}/skills-remote"
+  local dotfiles_remote="${fixture_root}/dotfiles-remote" publisher="${fixture_root}/publisher"
+  local skills="${repo}/vendor/skills" private="${repo}/vendor/skills-private"
+  local first_pin second_pin upstream first_checkout first_dotfiles expected_dotfiles fetch_head tracking
+  local skills_git_dir first_skills_fetch_head
+
+  export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ALLOW_PROTOCOL=file
+  export GIT_AUTHOR_NAME='Update fixture' GIT_AUTHOR_EMAIL='fixture@example.invalid'
+  export GIT_COMMITTER_NAME="${GIT_AUTHOR_NAME}" GIT_COMMITTER_EMAIL="${GIT_AUTHOR_EMAIL}"
+  rm -- "${fixture_bin}/git"
+  git init --quiet --initial-branch=main "${skills_remote}"
+  git -C "${skills_remote}" commit --quiet --allow-empty -m 'First skills revision'
+  first_pin="$(git -C "${skills_remote}" rev-parse HEAD)"
+
+  git init --quiet --initial-branch=main "${repo}"
+  git -C "${repo}" submodule add --quiet "${skills_remote}" vendor/skills
+  git -C "${repo}" submodule add --quiet "${skills_remote}" vendor/skills-private
+  git -C "${repo}" config -f .gitmodules submodule.vendor/skills-private.update none
+  git -C "${repo}" add --all
+  git -C "${repo}" commit --quiet -m 'Pin initial skills revisions'
+  git -C "${repo}" submodule deinit --quiet vendor/skills-private
+  git clone --quiet --bare "${repo}" "${dotfiles_remote}"
+  git -C "${repo}" remote add origin "${dotfiles_remote}"
+  git -C "${repo}" push --quiet -u origin main
+  git clone --quiet "${dotfiles_remote}" "${publisher}"
+  git -C "${skills}" fetch --quiet origin main
+  skills_git_dir="$(git -C "${skills}" rev-parse --absolute-git-dir)"
+  first_skills_fetch_head="$(cat "${skills_git_dir}/FETCH_HEAD")"
+
+  git -C "${skills_remote}" commit --quiet --allow-empty -m 'Second skills revision'
+  second_pin="$(git -C "${skills_remote}" rev-parse HEAD)"
+  run_update
+  first_checkout="$(git -C "${skills}" rev-parse HEAD)"
+  first_dotfiles="$(git -C "${repo}" rev-parse HEAD)"
+  fetch_head="$(cat "${repo}/.git/FETCH_HEAD")"
+
+  git -C "${publisher}" update-index --cacheinfo "160000,${second_pin},vendor/skills"
+  git -C "${publisher}" commit --quiet -m 'Advance the public skills pin'
+  git -C "${publisher}" push --quiet origin main
+  expected_dotfiles="$(git -C "${publisher}" rev-parse HEAD)"
+  run_update --check
+  if [[ "$(git -C "${repo}" rev-parse origin/main)" != "${first_dotfiles}" ||
+        "$(cat "${repo}/.git/FETCH_HEAD")" != "${fetch_head}" ||
+        "$(git -C "${skills}" rev-parse origin/main)" != "${first_pin}" ||
+        "$(cat "${skills_git_dir}/FETCH_HEAD")" != "${first_skills_fetch_head}" ]]; then
+    error "default preview changed a remote-tracking branch or FETCH_HEAD"
+    return 1
+  fi
+  run_update
+  if [[ "${first_checkout}" != "${first_pin}" ||
+        "$(git -C "${repo}" rev-parse HEAD)" != "${expected_dotfiles}" ||
+        "$(git -C "${skills}" rev-parse HEAD)" != "${second_pin}" ||
+        -e "${private}/.git" || -n "$(git -C "${repo}" status --porcelain --ignore-submodules=none)" ]]; then
+    error "two default updates must leave pinned skills and a clean checkout, with the private overlay still uninitialized"
+    return 1
+  fi
+
+  git -C "${repo}" submodule update --quiet --init --checkout vendor/skills-private
+  git -C "${skills}" fetch --quiet origin main
+  tracking="$(git -C "${skills}" rev-parse origin/main)"
+  fetch_head="$(cat "${skills_git_dir}/FETCH_HEAD")"
+  git -C "${skills_remote}" commit --quiet --allow-empty -m 'Third skills revision'
+  upstream="$(git -C "${skills_remote}" rev-parse HEAD)"
+  run_update --check skills >"${fixture_root}/skills-preview.out" 2>&1
+  grep -qF "origin/main is ${upstream}" "${fixture_root}/skills-preview.out"
+  if [[ "$(git -C "${skills}" rev-parse HEAD)" != "${second_pin}" ||
+        "$(git -C "${skills}" rev-parse origin/main)" != "${tracking}" ||
+        "$(cat "${skills_git_dir}/FETCH_HEAD")" != "${fetch_head}" ||
+        "$(git -C "${private}" rev-parse HEAD)" != "${first_pin}" ]]; then
+    error "skills preview changed the checkout, remote-tracking branch, or FETCH_HEAD"
+    return 1
+  fi
+
+  run_update skills
+  if [[ "$(git -C "${skills}" rev-parse HEAD)" != "${upstream}" ||
+        "$(git -C "${private}" rev-parse HEAD)" != "${upstream}" ||
+        -n "$(git -C "${repo}" diff --cached)" ]]; then
+    error "explicit skills update must advance initialized submodules and leave the new pins unstaged"
+    return 1
+  fi
+
+  printf 'local work\n' >"${repo}/local-edit"
+  run_update
+  if [[ "$(git -C "${skills}" rev-parse HEAD)" != "${upstream}" ||
+        "$(git -C "${private}" rev-parse HEAD)" != "${upstream}" ||
+        "$(cat "${repo}/local-edit")" != 'local work' ]]; then
+    error "default update overwrote work in a dirty checkout"
+    return 1
+  fi
+
+  local local_commit
+  git -C "${skills}" commit --quiet --allow-empty -m 'Unpublished detached skills work'
+  local_commit="$(git -C "${skills}" rev-parse HEAD)"
+  printf 'local overlay edit\n' >"${private}/local-edit"
+  git -C "${private}" config status.showUntrackedFiles no
+  git -C "${skills_remote}" commit --quiet --allow-empty -m 'Fourth skills revision'
+  if run_update skills >"${fixture_root}/skills-conflict.out" 2>&1; then
+    error "explicit skills update accepted local work in the skill checkouts"
+    return 1
+  fi
+  [[ "$(git -C "${skills}" rev-parse HEAD)" == "${local_commit}" ]]
+  [[ "$(git -C "${private}" rev-parse HEAD)" == "${upstream}" ]]
+  grep -Fxq 'local overlay edit' "${private}/local-edit"
+)
+
 main() {
   trap cleanup EXIT
   prepare_fixture
@@ -206,7 +314,8 @@ main() {
   check_pi_extensions
   check_missing_jq_status
   check_bundle_upgrades
-  info "update flow preserves adapter ordering and propagates failures"
+  check_skill_pins
+  info "update flow preserves adapter ordering and skill pins and propagates failures"
 }
 
 main "$@"
