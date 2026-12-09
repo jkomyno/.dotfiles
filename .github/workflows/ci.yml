@@ -61,6 +61,7 @@ jobs:
           just dotfiles-check
           scripts/dotfiles/profile-check.sh
           python3 -B scripts/dotfiles/agent-profile-check.py
+          bash scripts/dotfiles/bootstrap-check.sh
 
       - name: Run doctor
         env:
@@ -68,3 +69,65 @@ jobs:
           # workflow token avoids anonymous rate limits during the lock dry-run.
           GITHUB_TOKEN: ${{ github.token }}
         run: just doctor
+
+  linux-bootstrap:
+    name: Linux bootstrap (${{ matrix.distro }}, ${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.distro }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: ["debian:12-slim", "ubuntu:24.04"]
+        arch: [x64, arm64]
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install download and checkout prerequisites
+        run: |
+          apt-get -qq update
+          apt-get -qq install -y --no-install-recommends ca-certificates curl git
+
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          persist-credentials: false
+
+      - name: Apply the work profile in a fresh home
+        run: |
+          smoke_root="$(mktemp -d)"
+          checkout="$smoke_root/checkout"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE/.git"
+          git clone --quiet --no-local --no-checkout \
+            --no-recurse-submodules "$GITHUB_WORKSPACE" "$checkout"
+          git -C "$checkout" checkout --quiet --detach "$GITHUB_SHA"
+          cd "$checkout"
+
+          export HOME="$smoke_root/home"
+          export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache"
+          export XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"
+          export MISE_INSTALL_PATH="$HOME/.local/bin/mise"
+          export PATH="$HOME/.local/bin:$PATH"
+          mkdir -p "$HOME/.agents/skills/local-smoke"
+          printf '%s\n' 'Host-owned skill fixture' > "$HOME/.agents/skills/local-smoke/SKILL.md"
+
+          bash install/common/mise.sh --binary-only
+          scripts/dotfiles/mise-setup-staged.sh --profile work \
+            --only install:linux:packages --only mise:bootstrap:dotfiles:apply
+          test -L "$HOME/.config/mise/config.linux.toml"
+          test -L "$HOME/.config/fish/functions/cat.fish"
+          test ! -e "$HOME/Library"
+          grep -Fxq 'Host-owned skill fixture' "$HOME/.agents/skills/local-smoke/SKILL.md"
+          test "$(git -C vendor/skills rev-parse HEAD)" = "$(git rev-parse HEAD:vendor/skills)"
+
+          DOTFILES_SELECTION=work scripts/dotfiles/versions.sh --sync aqua:fish-shell/fish-shell
+          DOTFILES_SELECTION=work mise --locked exec aqua:fish-shell/fish-shell -- fish --version
+          DOTFILES_SELECTION=full scripts/dotfiles/versions.sh --sync erlang
+          DOTFILES_SELECTION=full mise --locked exec erlang -- erl +S 2:2 -noshell -eval \
+            '{ok, _} = application:ensure_all_started(ssl), 32 = byte_size(crypto:hash(sha256, <<"dotfiles">>)), halt().'

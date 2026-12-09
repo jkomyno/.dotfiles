@@ -9,14 +9,20 @@ The managed configuration requires mise 2026.11.8 or newer. Keep its
 supported hosts: macOS arm64 and Linux x64/arm64. Slack's CLI is skipped on
 Linux arm64 because upstream does not publish that binary.
 
+Linux Erlang uses Hex's Ubuntu 22.04 builds on both Debian 12 and Ubuntu
+24.04. Repo CI checks Erlang and crypto on each target. The upstream build's
+optional wx/Observer GUI requires compatible wxWidgets 3.0 libraries, which the
+headless setup does not install.
+
 Pi uses the standalone release, so project Node versions do not affect it.
 Hugging Face uses its own Python 3.14 runtime so its native dependencies can
 be locked and installed without building against the default Python 3.15.
 
 Use `just update-check` before a full update. It reports the managed tools,
-macOS packages, plugins, extensions, and vendored skills. Skill updates require
-the `sync-skills` workflow; the ordinary updater reports them without rewriting
-vendored content.
+macOS packages, plugins, extensions, and configured skills. Routine updates
+follow the committed skill submodule revisions. Use `just update skills` to
+advance initialized skill submodules to their upstream `main`, then review and
+commit the pointer changes separately.
 
 ## Tool storage
 

@@ -12,15 +12,17 @@ for storage policy, cleanup, and configuration ownership.
 
 ## Start Here
 
-On a fresh Apple Silicon Mac, Debian 12 host, or Ubuntu 24.04 host, paste:
+On a fresh Apple Silicon Mac, Debian 12 host, or Ubuntu 24.04 host, start with
+`curl` and a working CA certificate store. Then run:
 
 ```sh
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/jkomyno/.dotfiles/main/setup.sh)"
+dotfiles_setup="$(curl -fsSL https://raw.githubusercontent.com/jkomyno/.dotfiles/main/setup.sh)" &&
+  /bin/bash -c "$dotfiles_setup"
 ```
 
 That command downloads [`setup.sh`](./setup.sh), creates `~/work/me`, fetches this repository, installs the pinned `mise` binary into `~/.local/bin`, and runs the staged setup. If `git` is unavailable, setup starts from a temporary GitHub archive. On macOS, it installs Xcode Command Line Tools before replacing that archive with a Git checkout. On Linux, it installs the required `apt` packages before the same replacement.
 
-Linux package installation requires `sudo`. The bootstrap asks for your password when `apt` or the login-shell change needs it. After setup, zsh is your login shell at `/usr/bin/zsh`.
+On Linux, install `curl` and `ca-certificates` through `apt` if they are missing. Set up `sudo` for a non-root account before starting. The bootstrap asks for your password when `apt` or the login-shell change needs it. The `full` profile sets zsh as your login shell at `/usr/bin/zsh`.
 
 The repository checkout lands at:
 
@@ -34,21 +36,21 @@ The mise-managed target-shaped source tree is:
 ~/work/me/.dotfiles/target/home
 ```
 
-Useful first-run variants:
+To customize the first run, use one of these commands in place of `/bin/bash -c "$dotfiles_setup"` above:
 
 ```sh
 # Bootstrap a headless work machine with Go.
-curl -fsSL https://raw.githubusercontent.com/jkomyno/.dotfiles/main/setup.sh | bash -s -- --profile work --with go
+/bin/bash -c "$dotfiles_setup" -- --profile work --with go
 
 # Do not rename this Mac during bootstrap.
-DOTFILES_SKIP_COMPUTER_NAME=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/jkomyno/.dotfiles/main/setup.sh)"
+DOTFILES_SKIP_COMPUTER_NAME=1 /bin/bash -c "$dotfiles_setup"
 
 # Use a specific machine name.
-DOTFILES_COMPUTER_NAME="Alberto's MacBook Pro" /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/jkomyno/.dotfiles/main/setup.sh)"
+DOTFILES_COMPUTER_NAME="Alberto's MacBook Pro" /bin/bash -c "$dotfiles_setup"
 
 # Keep Linux packages or the login shell under machine-local control.
-DOTFILES_SKIP_LINUX_PACKAGES=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/jkomyno/.dotfiles/main/setup.sh)"
-DOTFILES_SKIP_LOGIN_SHELL=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/jkomyno/.dotfiles/main/setup.sh)"
+DOTFILES_SKIP_LINUX_PACKAGES=1 /bin/bash -c "$dotfiles_setup"
+DOTFILES_SKIP_LOGIN_SHELL=1 /bin/bash -c "$dotfiles_setup"
 ```
 
 After setup finishes, open a new terminal so the managed shell environment is loaded, then run:
@@ -80,7 +82,7 @@ The root [`setup.sh`](./setup.sh) is intentionally small:
 
 The staged setup starts with platform prerequisites, generates an SSH key, applies the platform-specific mise dotfile profile, sets the Linux login shell, installs the complete mise toolchain, starts the paseo user service, and runs the shared Git and agent setup. macOS then completes its existing nanobrew, Tailscale, and defaults work. Linux skips those macOS-only steps.
 
-On Linux, `apt` owns only OS prerequisites such as zsh, build libraries, SSH, and `trash-cli`. Mise owns development runtimes and portable CLI tools, including `fish`, `ffmpeg`, and `ttyd`. Desktop Linux configuration, GUI application installation, Tailscale provisioning, and package managers other than Debian `apt` are outside this repository's scope.
+On Linux, `apt` owns OS prerequisites such as zsh, system Python 3 for the bootstrap helpers, build libraries, SSH, and `trash-cli`. Mise owns development runtimes and portable CLI tools, including `fish`, `ffmpeg`, and `ttyd`. If you skip the Linux package step, provide its prerequisites yourself. Desktop Linux configuration, GUI application installation, Tailscale provisioning, and package managers other than Debian `apt` are outside this repository's scope.
 
 ## Authentication
 
@@ -227,7 +229,7 @@ The corpus keeps the always-visible surface small. Six routers (`build`, `review
 | Use the private overlay on this machine | `just skills-private` |
 | Move both submodules to their latest `main` and recompose | `just update skills` (then commit the submodule pointers) |
 | Preview drift without changing anything | `just update-check` |
-| Compose from a working checkout instead of the submodule | `DOTFILES_SKILLS_SOURCE=~/work/me/skills just apply` |
+| Compose from a working checkout instead of the submodule | `DOTFILES_SKILLS_SOURCE=~/work/me/skills scripts/dotfiles/claude-skill-links.sh` |
 
 Edit skills in the corpus repositories, never in the composed copies under `$HOME`. Each repository has its own lint, evals, and attribution checks (`mise run check`). To bring in a third-party skill, use the corpus's `add` command, which stages it with its attribution and an overlap report. Plugin-delivered skills stay host-specific.
 
@@ -303,6 +305,9 @@ provisioning changes, run `just doctor` when the local machine has the required
 tools. Stage only the intended files; this repo often has unrelated local tool
 or lockfile drift.
 
+CI also runs the package and dotfile setup stages in fresh Debian 12 and Ubuntu
+24.04 containers on x64 and arm64, then installs and runs selected locked tools.
+
 ## Maintenance
 
 Repeatable operator tasks live in the root [`Justfile`](./Justfile). After `setup.sh` has installed the managed mise toolchain, run:
@@ -366,7 +371,7 @@ bash scripts/dotfiles/versions.sh --write
 One command updates every managed layer, or just one component:
 
 ```sh
-just update              # mise tools, casks, formulae, VS Code extensions, agent plugins, skills, dotfiles apply
+just update              # pull, install locked tools, update apps and plugins, and apply dotfiles and pinned skills
 just update-check        # non-mutating preview of the same
 
 just update mise         # install selected CLIs/runtimes from the pulled locks
