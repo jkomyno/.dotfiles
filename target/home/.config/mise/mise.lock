@@ -2135,15 +2135,15 @@ backend = "core:erlang"
 specifiers = ["29.1.2"]
 
 [tools.erlang.options]
-precompiled_os = "ubuntu-24.04"
+precompiled_os = "ubuntu-22.04"
 
 [tools.erlang."platforms.linux-arm64"]
-checksum = "sha256:5d344f2ef455cfa15ad3112ce3aaecc8fa0d97532b2f106df46bc1701bc02c27"
-url = "https://builds.hex.pm/builds/otp/arm64/ubuntu-24.04/OTP-29.1.2.tar.gz"
+checksum = "sha256:8e16954a07278e83de260489ed4af9bcca0e22ab7e99eb11de781ec6f01e95d9"
+url = "https://builds.hex.pm/builds/otp/arm64/ubuntu-22.04/OTP-29.1.2.tar.gz"
 
 [tools.erlang."platforms.linux-x64"]
-checksum = "sha256:2cfca446976fc61962585a1c77e5d11ddb6f5fed83e84668a2c4acfaad60d22e"
-url = "https://builds.hex.pm/builds/otp/amd64/ubuntu-24.04/OTP-29.1.2.tar.gz"
+checksum = "sha256:1df9e6285b4d14319a789176db60c273131abebdfa6b5474a084dba49b0e54a2"
+url = "https://builds.hex.pm/builds/otp/amd64/ubuntu-22.04/OTP-29.1.2.tar.gz"
 
 [[tools.erlang]]
 version = "29.1.2"
