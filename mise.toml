@@ -9,6 +9,8 @@ includes = ["tasks"]
 "~/.zshenv" = { source = "target/home/.zshenv", mode = "symlink" }
 "~/.zshrc" = { source = "target/home/.zshrc", mode = "symlink" }
 "~/.agents/AGENTS.md" = { source = "target/home/.agents/AGENTS.md", mode = "symlink" }
+"~/.gemini/AGENTS.md" = { source = "target/home/.agents/AGENTS.md", mode = "symlink" }
+"~/.config/opencode/AGENTS.md" = { source = "target/home/.agents/AGENTS.md", mode = "symlink" }
 "~/.claude/CLAUDE.md" = { source = "target/home/.claude/CLAUDE.md", mode = "symlink" }
 "~/.claude/hooks/guard-rm.py" = { source = "target/home/.claude/hooks/guard-rm.py", mode = "symlink" }
 "~/.claude/hooks/block-claude-attribution.sh" = { source = "target/home/.claude/hooks/block-claude-attribution.sh", mode = "symlink" }

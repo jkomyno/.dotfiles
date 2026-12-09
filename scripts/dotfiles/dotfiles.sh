@@ -51,9 +51,13 @@ if [[ "${DOTFILES_PROFILE}" != full ]]; then
   targets="$(native status --json | python3 -c '
 import json, os, sys
 foreign_links = []
+instruction_paths = {
+    "~/.agents/AGENTS.md", "~/.claude/CLAUDE.md", "~/.codex/AGENTS.md",
+    "~/.gemini/AGENTS.md", "~/.config/opencode/AGENTS.md", "~/.pi/agent/AGENTS.md",
+}
 for entry in json.load(sys.stdin)["files"]:
     path = entry["target"]
-    if path in ("~/.agents/AGENTS.md", "~/.claude/CLAUDE.md", "~/.codex/AGENTS.md", "~/.pi/agent/AGENTS.md") and entry["state"] == "differs":
+    if path in instruction_paths and entry["state"] == "differs":
         print("preserving host instructions: " + path, file=sys.stderr)
     else:
         if entry["state"] == "differs":
