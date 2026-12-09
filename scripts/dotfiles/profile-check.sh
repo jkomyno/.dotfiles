@@ -27,6 +27,56 @@ for item in sys.argv[3:]:
 PY
 }
 
+check_skill_adoption() (
+  local checkout="${tmp}/uninitialized" corpus_url pinned
+  export HOME="${tmp}/adoption-home" DOTFILES="${checkout}" DOTFILES_SELECTION=work
+  export XDG_CONFIG_HOME="${HOME}/.config" XDG_CACHE_HOME="${HOME}/.cache"
+  export XDG_STATE_HOME="${HOME}/.local/state" XDG_DATA_HOME="${HOME}/.local/share"
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+  export DOTFILES_SKILLS_OVERLAY=""
+  unset DOTFILES_SKILLS_SOURCE DOTFILES_MIGRATE_IDENTITY DOTFILES_MIGRATE_PASEO
+
+  git clone --quiet --local --no-recurse-submodules "${DOTFILES_ROOT}" "${checkout}"
+  cp "${DOTFILES_ROOT}"/mise*.toml "${checkout}/"
+  cp "${SCRIPT_DIR}"/{dotfiles,claude-skill-links}.sh "${checkout}/scripts/dotfiles/"
+  pinned="$(git -C "${checkout}" rev-parse HEAD:vendor/skills)"
+  corpus_url="$(git -C "${checkout}" config -f .gitmodules --get submodule.vendor/skills.url)"
+  export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always
+  export GIT_CONFIG_KEY_1="url.${DOTFILES_ROOT}/vendor/skills.insteadOf" GIT_CONFIG_VALUE_1="${corpus_url}"
+
+  mkdir -p "${HOME}/.agents/skills/host-local" "${HOME}/.claude/skills/host-local"
+  printf 'shared host skill\n' >"${HOME}/.agents/skills/host-local/SKILL.md"
+  printf 'Claude host skill\n' >"${HOME}/.claude/skills/host-local/SKILL.md"
+  cp "${checkout}/.git/config" "${tmp}/before-preview.git-config"
+  if "${checkout}/scripts/dotfiles/dotfiles.sh" apply --dry-run >"${tmp}/adoption-preview" 2>&1; then
+    error "missing corpus was not reported in preview"
+    return 1
+  fi
+  grep -Fq 'skills corpus not found' "${tmp}/adoption-preview"
+  cmp "${tmp}/before-preview.git-config" "${checkout}/.git/config"
+  [[ ! -e "${checkout}/vendor/skills/.git" && ! -e "${HOME}/.zprofile" ]]
+  [[ ! -e "${HOME}/.agents/skills/.skills-compose.json" && ! -e "${HOME}/.claude/skills/.skills-compose.json" ]]
+
+  # A submodule clone can be interrupted after writing its gitfile but before checkout.
+  git -C "${checkout}" submodule init -- vendor/skills
+  mkdir -p "${checkout}/.git/modules/vendor"
+  git clone --quiet --no-checkout --separate-git-dir "${checkout}/.git/modules/vendor/skills" \
+    "${DOTFILES_ROOT}/vendor/skills" "${checkout}/vendor/skills"
+  [[ ! -e "${checkout}/.git/modules/vendor/skills/index" ]]
+
+  if ! "${checkout}/scripts/dotfiles/dotfiles.sh" apply --yes >"${tmp}/adoption-apply" 2>&1; then
+    cat "${tmp}/adoption-apply" >&2
+    return 1
+  fi
+  [[ "$(git -C "${checkout}/vendor/skills" rev-parse HEAD)" == "${pinned}" ]]
+  [[ ! -e "${checkout}/vendor/skills-private/.git" ]]
+  [[ -f "${HOME}/.zprofile" && -f "${HOME}/.agents/skills/create-cli/SKILL.md" ]]
+  [[ -f "${HOME}/.claude/skills/.skills-compose.json" ]]
+  grep -Fxq 'shared host skill' "${HOME}/.agents/skills/host-local/SKILL.md"
+  grep -Fxq 'Claude host skill' "${HOME}/.claude/skills/host-local/SKILL.md"
+  info "fresh Git checkout initialized the pinned public skills and preserved host skills"
+)
+
 # Run the public bootstrap against the disposable home. Keep its real file
 # deployment and persistence stages, omitting system installers and services.
 activate_work_profile() {
@@ -133,6 +183,8 @@ PYTHON
   cmp "${file}" "${tmp}/saved"
   info "profile composition, project environment and existing work home passed"
 }
+
+MISE_LOCKED=1 MISE_AUTO_INSTALL=0 MISE_NOT_FOUND_AUTO_INSTALL=0 MISE_EXEC_AUTO_INSTALL=0 check_skill_adoption
 
 MISE_LOCKED=1 MISE_AUTO_INSTALL=0 MISE_NOT_FOUND_AUTO_INSTALL=0 MISE_EXEC_AUTO_INSTALL=0 \
   HOME="${tmp}/home" XDG_CONFIG_HOME="${tmp}/home/.config" XDG_CACHE_HOME="${tmp}/cache" \

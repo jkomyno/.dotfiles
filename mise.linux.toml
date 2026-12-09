@@ -6,6 +6,7 @@ system_packages.managers = ["apt"]
 "apt:curl" = "latest"
 "apt:git" = "latest"
 "apt:openssh-client" = "latest"
+"apt:python3" = "latest"
 "apt:zsh" = "latest"
 "apt:build-essential" = "latest"
 "apt:autoconf" = "latest"

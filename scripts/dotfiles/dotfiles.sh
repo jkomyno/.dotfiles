@@ -31,6 +31,10 @@ for arg in "$@"; do
 done
 if "${targeted}"; then native apply "$@"; exit; fi
 
+# Existing skill directories need the corpus even for the apply preflight.
+if ! "${preview}"; then
+  bash "${script_dir}/claude-skill-links.sh" --init-source
+fi
 agent_conflict=false
 if ! bash "${script_dir}/claude-skill-links.sh" --plan; then
   "${preview}" || exit 1

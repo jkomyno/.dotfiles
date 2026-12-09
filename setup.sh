@@ -13,6 +13,8 @@ readonly DOTFILES_ARCHIVE_URL="${DOTFILES_ARCHIVE_URL:-}"
 # Personal workspace and the checkout inside it. Created if missing.
 readonly DOTFILES_WORK_DIR="${HOME}/work/me"
 readonly DOTFILES_CHECKOUT_DIR="${DOTFILES_WORK_DIR}/.dotfiles"
+readonly DOTFILES_ARCHIVE_BACKUP="${DOTFILES_CHECKOUT_DIR}.bootstrap-archive"
+readonly DOTFILES_ARCHIVE_MARKER=".dotfiles-bootstrap-archive"
 readonly DEFAULT_DOTFILES_COMPUTER_NAME="Alberto's MacBook Pro"
 
 DOTFILES_LOGO="$(
@@ -36,6 +38,7 @@ LOGO
 readonly DOTFILES_LOGO
 
 dotfiles_checkout_kind=""
+dotfiles_archive_resumed=false
 
 log() {
   printf '==> %s\n' "$*" >&2
@@ -61,7 +64,7 @@ has_working_git() {
 }
 
 has_tty() {
-  [[ -r /dev/tty && -w /dev/tty ]]
+  (: <>/dev/tty) 2>/dev/null
 }
 
 cleanup_sudo_macos() {
@@ -205,11 +208,27 @@ configure_macos_computer_name() {
 }
 
 checkout_is_git() {
-  [[ -d "${DOTFILES_CHECKOUT_DIR}/.git" ]]
+  [[ -d "${DOTFILES_CHECKOUT_DIR}/.git" || -f "${DOTFILES_CHECKOUT_DIR}/.git" ]]
 }
 
 checkout_is_source_tree() {
-  [[ -f "${DOTFILES_CHECKOUT_DIR}/setup.sh" && -f "${DOTFILES_CHECKOUT_DIR}/mise.toml" && -d "${DOTFILES_CHECKOUT_DIR}/scripts/dotfiles" ]]
+  local path="$1"
+  [[ -f "${path}/setup.sh" && -f "${path}/mise.toml" && -d "${path}/scripts/dotfiles" ]]
+}
+
+checkout_is_bootstrap_archive() {
+  local path="$1" marker="$1/${DOTFILES_ARCHIVE_MARKER}"
+  [[ ! -L "${path}" && ! -e "${path}/.git" && -f "${marker}" && ! -L "${marker}" ]] &&
+    checkout_is_source_tree "${path}" &&
+    [[ "$(cat "${marker}")" == "${DOTFILES_REPO_URL}" ]]
+}
+
+restore_interrupted_archive_checkout() {
+  if [[ ! -e "${DOTFILES_CHECKOUT_DIR}" && ! -L "${DOTFILES_CHECKOUT_DIR}" ]] &&
+    checkout_is_bootstrap_archive "${DOTFILES_ARCHIVE_BACKUP}"; then
+    log "Restoring bootstrap archive from interrupted Git promotion"
+    mv "${DOTFILES_ARCHIVE_BACKUP}" "${DOTFILES_CHECKOUT_DIR}"
+  fi
 }
 
 is_empty_dir() {
@@ -225,7 +244,7 @@ prepare_dotfiles_parent() {
   mkdir -p "${DOTFILES_WORK_DIR}"
   mkdir -p "${checkout_parent}"
 
-  if [[ -e "${DOTFILES_CHECKOUT_DIR}" && ! -d "${DOTFILES_CHECKOUT_DIR}" ]]; then
+  if [[ ( -e "${DOTFILES_CHECKOUT_DIR}" || -L "${DOTFILES_CHECKOUT_DIR}" ) && ! -d "${DOTFILES_CHECKOUT_DIR}" ]]; then
     die "DOTFILES_CHECKOUT_DIR exists but is not a directory: ${DOTFILES_CHECKOUT_DIR}"
   fi
 }
@@ -329,6 +348,7 @@ update_dotfiles_checkout() {
 }
 
 prepare_dotfiles_checkout() {
+  restore_interrupted_archive_checkout
 
   if checkout_is_git; then
     dotfiles_checkout_kind="git"
@@ -337,7 +357,14 @@ prepare_dotfiles_checkout() {
     return
   fi
 
-  if checkout_is_source_tree; then
+  if checkout_is_bootstrap_archive "${DOTFILES_CHECKOUT_DIR}"; then
+    dotfiles_checkout_kind="archive"
+    dotfiles_archive_resumed=true
+    log "Resuming bootstrap from archive at ${DOTFILES_CHECKOUT_DIR}"
+    return
+  fi
+
+  if checkout_is_source_tree "${DOTFILES_CHECKOUT_DIR}"; then
     dotfiles_checkout_kind="source"
     log "Using existing source tree at ${DOTFILES_CHECKOUT_DIR}"
     return
@@ -361,6 +388,11 @@ prepare_dotfiles_checkout() {
         profile_resolve "$@"); then
     rm -rf "${staging}"
     die "invalid machine selection"
+  fi
+  if [[ "${dotfiles_checkout_kind}" == archive ]]; then
+    local marker="${staging}/checkout/${DOTFILES_ARCHIVE_MARKER}"
+    [[ ! -e "${marker}" && ! -L "${marker}" ]] || die "downloaded archive contains a reserved file: ${DOTFILES_ARCHIVE_MARKER}"
+    printf '%s\n' "${DOTFILES_REPO_URL}" >"${marker}"
   fi
   prepare_dotfiles_parent
   if is_empty_dir "${DOTFILES_CHECKOUT_DIR}"; then rmdir "${DOTFILES_CHECKOUT_DIR}"; fi
@@ -401,21 +433,34 @@ promote_archive_checkout_to_git() {
 
   has_working_git || die "git is still unavailable after Command Line Tools setup"
 
-  local backup_dir
-  backup_dir="${DOTFILES_CHECKOUT_DIR}.archive.$(date +%Y%m%d%H%M%S)"
-
   log "Replacing bootstrap archive with a git checkout"
-  mv "${DOTFILES_CHECKOUT_DIR}" "${backup_dir}"
+  (
+    local staging recovered
+    staging="$(mktemp -d "${DOTFILES_CHECKOUT_DIR}.clone.XXXXXXXX")"
+    trap 'rm -rf -- "${staging}"' EXIT
 
-  if clone_dotfiles_checkout; then
-    rm -rf "${backup_dir}"
-    dotfiles_checkout_kind="git"
-    return
-  fi
+    # Keep the installed archive usable until the Git clone is complete.
+    clone_dotfiles_checkout "${staging}/checkout" || die "failed to clone a replacement for the bootstrap archive"
+    [[ ! -e "${DOTFILES_ARCHIVE_BACKUP}" && ! -L "${DOTFILES_ARCHIVE_BACKUP}" ]] ||
+      die "bootstrap archive backup path is already occupied: ${DOTFILES_ARCHIVE_BACKUP}"
+    checkout_is_bootstrap_archive "${DOTFILES_CHECKOUT_DIR}" || die "bootstrap archive changed during Git promotion"
 
-  rm -rf "${DOTFILES_CHECKOUT_DIR}"
-  mv "${backup_dir}" "${DOTFILES_CHECKOUT_DIR}"
-  die "failed to replace bootstrap archive with a git checkout"
+    # Both moves stay on the same filesystem. A rerun can restore the marked
+    # archive if setup stops after the first move.
+    mv "${DOTFILES_CHECKOUT_DIR}" "${DOTFILES_ARCHIVE_BACKUP}"
+    if ! mv "${staging}/checkout" "${DOTFILES_CHECKOUT_DIR}"; then
+      restore_interrupted_archive_checkout
+      die "failed to install the replacement Git checkout"
+    fi
+    if [[ "${dotfiles_archive_resumed}" == true ]]; then
+      recovered="$(mktemp -d "${DOTFILES_CHECKOUT_DIR}.recovered.XXXXXXXX")"
+      mv "${DOTFILES_ARCHIVE_BACKUP}" "${recovered}/archive"
+      log "Kept the previous bootstrap archive at ${recovered}/archive"
+    else
+      rm -rf -- "${DOTFILES_ARCHIVE_BACKUP}"
+    fi
+  )
+  dotfiles_checkout_kind="git"
 }
 
 run_mise_setup() {
