@@ -338,6 +338,8 @@ SSH shells, services and updates use that file. Projects can still use `mise -E 
 Selecting fewer bundles narrows future installs and the managed skill view. Installed tools and optional files stay on disk.
 On macOS 26 and newer, `essentials` installs [Fairy Cursor](https://github.com/Rrrima/fairy-cursor) from its signed release. Open it from Applications to grant Accessibility and Screen Recording permissions. The other desktop apps, fonts, extensions and defaults are part of `full`.
 
+The macOS `full` profile installs [Grok Build](https://cursor.com/download) via mise's `brew-cask` manager. `just update casks` also installs it if missing. Grok Build handles its own app updates.
+
 Use `just diff`, `just update self`, or the staged setup to select optional native mise maps and reconcile agent settings.
 A raw mise apply loads only the base and automatic OS maps. Maintain shared versions with `just versions-update` on a full-catalog checkout.
 See [the work VM rollout and rollback procedure](docs/maintenance.md#work-vm-rollout).
@@ -367,7 +369,7 @@ just update              # mise tools, casks, formulae, VS Code extensions, agen
 just update-check        # non-mutating preview of the same
 
 just update mise         # install selected CLIs/runtimes from the pulled locks
-just update casks        # converge and upgrade GUI apps and fonts (nanobrew)
+just update casks        # converge macOS apps and fonts (mise and nanobrew)
 just update plugins      # update Claude/Codex plugins and Pi extensions
 just update vscode       # install managed VS Code extensions that are missing
 just update skills       # move vendor/skills* to origin/main and recompose the skill views

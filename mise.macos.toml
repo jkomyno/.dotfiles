@@ -1,3 +1,6 @@
+[bootstrap.packages]
+"brew-cask:grok-build-app" = "latest"
+
 [dotfiles]
 "~/.local/bin/keychain-run" = { source = "target/home/.local/bin/keychain-run", mode = "symlink" }
 "~/.config/zsh/aliases.d/gh-keychain.zsh" = { source = "target/home/.config/zsh/aliases.d/gh-keychain.zsh", mode = "symlink" }

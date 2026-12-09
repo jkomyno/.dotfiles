@@ -35,6 +35,7 @@ prepare_fixture() {
     "${fixture_root}/repo/install/common"
 
   mkdir -p "${fixture_root}/repo/tasks/install/macos"
+  cp "${DOTFILES_ROOT}/tasks/install/macos/grok-build.sh" "${fixture_root}/repo/tasks/install/macos/"
   write_executable "${fixture_root}/repo/tasks/install/macos/fairy-cursor" '#!/usr/bin/env bash' \
     'printf "fairy-cursor:%s\n" "$*" >>"${UPDATE_CHECK_LOG}"'
   mkdir -p "${fixture_root}/repo/target/home/.config/mise"
@@ -161,6 +162,7 @@ check_bundle_upgrades() {
 
   : >"${fixture_log}"
   run_update casks formulae
+  grep -qxF "mise:-C ${fixture_root}/repo -E macos bootstrap packages apply --yes brew-cask:grok-build-app" "${fixture_log}"
   if ! grep -qxF 'nb:upgrade --cask handy' "${fixture_log}"; then
     error "GUI app update did not use nanobrew's cask upgrade mode"
     return 1
@@ -169,6 +171,7 @@ check_bundle_upgrades() {
 
   : >"${fixture_log}"
   run_update --check casks
+  grep -qxF "mise:-C ${fixture_root}/repo -E macos bootstrap packages apply --yes --dry-run brew-cask:grok-build-app" "${fixture_log}"
   grep -qxF 'nb:outdated --cask handy' "${fixture_log}"
   if grep -qF 'nb:upgrade' "${fixture_log}"; then
     error "cask update preview performed an upgrade"
@@ -178,7 +181,7 @@ check_bundle_upgrades() {
   : >"${fixture_log}"
   DOTFILES_SELECTION=essentials run_update --check casks
   grep -qxF 'fairy-cursor:--check' "${fixture_log}"
-  if grep -q '^nb:' "${fixture_log}"; then
+  if grep -qE '^nb:|brew-cask:grok-build-app' "${fixture_log}"; then
     error "essentials selected full-profile casks"
     return 1
   fi

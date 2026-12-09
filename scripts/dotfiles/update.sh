@@ -3,7 +3,7 @@
 #
 # Components:
 #   mise      Install active tools at their locked versions.
-#   casks     Install Fairy Cursor and update the full profile’s nanobrew apps and fonts (macOS).
+#   casks     Install Fairy Cursor, converge Grok Build, and update nanobrew casks (macOS).
 #   formulae  Converge and upgrade nanobrew exceptional formulae (macOS).
 #   plugins   Register/update managed coding-agent marketplaces and Pi extensions.
 #   vscode    Install managed VS Code extensions that are missing.
@@ -169,11 +169,16 @@ update_bundle() {
 
 update_casks() {
   is_macos || return 0
-  local check_flag=""
-  if [[ "${CHECK_ONLY}" == true ]]; then check_flag=--check; fi
-  "${DOTFILES_ROOT}/tasks/install/macos/fairy-cursor" ${check_flag:+"$check_flag"} || return 1
+  local fairy_cursor_flag="" mise_flag="" rc=0
+  if [[ "${CHECK_ONLY}" == true ]]; then
+    fairy_cursor_flag=--check
+    mise_flag=--dry-run
+  fi
+  "${DOTFILES_ROOT}/tasks/install/macos/fairy-cursor" ${fairy_cursor_flag:+"$fairy_cursor_flag"} || return 1
   [[ "${DOTFILES_PROFILE}" == full ]] || return 0
-  update_bundle "casks" "${DOTFILES_ROOT}/install/macos/common/nanobrew-casks.Brewfile" "cask"
+  "${DOTFILES_ROOT}/tasks/install/macos/grok-build.sh" ${mise_flag:+"$mise_flag"} || rc=1
+  update_bundle "casks" "${DOTFILES_ROOT}/install/macos/common/nanobrew-casks.Brewfile" "cask" || rc=1
+  return "${rc}"
 }
 
 update_formulae() {
