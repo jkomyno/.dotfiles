@@ -28,6 +28,7 @@
 ## Working Rules
 
 - Keep changes small and scoped to the user's request.
+- Use `main` for authorized commits and pushes. Create a branch or PR only when the user asks. Verify local and remote `main` after a push to `main`.
 - Do not add secrets, tokens, private machine state, or unrelated local artifacts.
 - Use `rg` for repository search.
 - Before finishing, run `git status --short`.
