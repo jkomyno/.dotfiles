@@ -1,4 +1,6 @@
 {
+  "excludedNicheClis": ["aws"],
+  "excludedSkills": ["skill-corpus", "author-skill", "ingest-skill", "retune"],
   "essentials": [
     "composio-pr"
   ],
@@ -7,11 +9,6 @@
   ],
   "go": [],
   "system-engineering": [
-    "aws-*",
-    "amazon-bedrock",
-    "launch-with-aws",
-    "setting-up-cloudwatch-observability",
-    "signing-in-to-aws",
     "lean4",
     "proof-skills",
     "pstack",

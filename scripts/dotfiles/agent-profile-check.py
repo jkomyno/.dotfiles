@@ -15,8 +15,13 @@ def write(path, content):
 
 
 def check(home):
+    aws = home / "bin/aws"
+    write(aws, "#!/bin/sh\nexit 0\n")
+    aws.chmod(0o755)
+
     def run(profile, *options, ok=True):
         env = dict(os.environ, HOME=str(home), DOTFILES_SELECTION=profile, DOTFILES_SKILLS_OVERLAY="")
+        env["PATH"] = os.pathsep.join((str(aws.parent), env["PATH"]))
         result = subprocess.run(["bash", str(HERE / "claude-skill-links.sh"), *options],
                                 capture_output=True, text=True, env=env)
         if (result.returncode == 0) != ok:
@@ -31,6 +36,13 @@ def check(home):
     full = set(run("full", "--list").stdout.splitlines())
     # postgres-drizzle comes from the web bundle; drizzle-kit is not expected on PATH.
     assert {"build", "review", "write", "postgres-drizzle"} <= full, full
+    assert not any(name.startswith("aws-") for name in full)
+    retired_skills = ["amazon-bedrock", "aws-compute", "skill-corpus", "author-skill", "ingest-skill", "retune"]
+    assert "ml" in full and not (set(retired_skills) & full)
+    for view in (shared, home / ".claude/skills"):
+        write(view / ".skills-compose.json", json.dumps({"skills": retired_skills}))
+        for name in retired_skills:
+            write(view / name / "SKILL.md", name)
     write(shared / "local/SKILL.md", "local skill\n")
     retired = {"hooks": [{"type": "command", "command": "~/.claude/skills/impeccable/scripts/impeccable hook"}]}
     write(claude, json.dumps({"model": "host", "enabledPlugins": {"local@host": True},
@@ -44,6 +56,8 @@ def check(home):
     write(codex, 'model = "host"\n' + project + '\n[mcp_servers.host]\nurl = "http://localhost"\n')
     run("full")
     run("full", "--check")
+    for view in (shared, home / ".claude/skills"):
+        assert all(not (view / name).exists() for name in retired_skills)
     assert (shared / "postgres-drizzle/SKILL.md").is_file() and not (shared / "postgres-drizzle").is_symlink()
     assert (home / ".claude/skills/review/SKILL.md").is_file()
     assert "[mcp_servers.lean-lsp]" in codex.read_text()

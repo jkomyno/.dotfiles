@@ -78,10 +78,14 @@ def corpus_python():
 def compose(harness, view, dry_run):
     source = corpus_source()
     overlays = corpus_overlays()
-    command = [*corpus_python(), "-B", str(source / "scripts/skills_cli.py"), "--root", str(source)]
+    command = [*corpus_python(), "-B", str(HERE / "compose-skills.py"), "--root", str(source)]
     for overlay in overlays:
         command += ["--overlay", str(overlay)]
-    command += ["compose", "--harness", harness, "--out", str(view), "--json"]
+    command += ["--harness", harness, "--out", str(view)]
+    for name in SKILLS["excludedSkills"]:
+        command += ["--exclude-skill", name]
+    for name in SKILLS["excludedNicheClis"]:
+        command += ["--exclude-niche-cli", name]
     niche = selected_niche([source, *overlays])
     if niche:
         command += ["--with-niche", *niche]

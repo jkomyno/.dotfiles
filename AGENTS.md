@@ -10,7 +10,8 @@
 
 - `README.md` explains the intended dotfiles layout and setup assumptions.
 - Agent skills come from the `vendor/skills` submodule (public jkomyno/skills) and the optional `vendor/skills-private` overlay. `scripts/dotfiles/claude-skill-links.sh` composes them into `~/.agents/skills` and `~/.claude/skills`. Edit skills in those repositories, never here or in `$HOME`.
-- `scripts/dotfiles/agent-skills.json` maps each bundle to the niche skills it composes even when their CLI is not on `PATH`.
+- `scripts/dotfiles/agent-skills.json` maps each bundle to the niche skills it composes even when their CLI is not on `PATH`. Its `excludedSkills` and `excludedNicheClis` keys drop skills from every composed view.
+- `scripts/dotfiles/compose-skills.py` wraps the corpus composer and applies those exclusions; `agent-profile.py` calls it.
 - `target/home/.local/bin/pstack-skill` loads the pinned pstack collection on demand; the corpus's explicit-only `pstack`, `bro`, and `potetomode` skills call it.
 - `scripts/dotfiles/update.sh` (`just update`) is the single interface for updating every managed layer.
 
