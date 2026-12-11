@@ -2,6 +2,6 @@
   "name": "mise-npm-install",
   "private": true,
   "dependencies": {
-    "@tryglen/cli": "0.52.78"
+    "@getpaseo/cli": "0.20.3"
   }
 }

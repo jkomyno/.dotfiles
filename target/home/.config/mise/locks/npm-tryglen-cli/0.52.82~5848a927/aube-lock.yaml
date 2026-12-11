@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@tryglen/cli':
-        specifier: 0.52.78
-        version: 0.52.78
+        specifier: 0.52.82
+        version: 0.52.82
 
 packages:
 
@@ -22,8 +22,8 @@ packages:
     resolution: {integrity: sha512-tEj8X2No2A1c9NDnZECxiiJ8TP3vmFlN9tLlLeSaMqVW4tUmVG2R4qpv/eP4zymWxnymYLkLcIYVV0VcWj3RCQ==}
     engines: {node: '>= 20.12.0'}
 
-  '@tryglen/cli@0.52.78':
-    resolution: {integrity: sha512-BrfZyiU9FcTe5X5isxFV2gQJ4nyYWzmguLlwio3bIJMH2alBdTXEp/4PhAXtiflTfsbI7S3S/t77Dq0Qfci6Ig==}
+  '@tryglen/cli@0.52.82':
+    resolution: {integrity: sha512-nEZDFo6mj+bOwb2q24KA48IfMZACB1qjM3fBlTYy3fUAviBN05+XpfTvBpbSRdGmC0MIX1CTmkNkP+cyFEr1qw==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -73,7 +73,7 @@ snapshots:
       fast-wrap-ansi: 0.2.4
       sisteransi: 2.0.1
 
-  '@tryglen/cli@0.52.78':
+  '@tryglen/cli@0.52.82':
     dependencies:
       '@clack/prompts': 1.9.0
       cac: 6.7.14
