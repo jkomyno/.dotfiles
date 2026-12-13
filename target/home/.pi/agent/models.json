@@ -2,6 +2,29 @@
   "providers": {
     "openrouter": {
       "apiKey": "!if [ -n \"$OPENROUTER_API_KEY\" ]; then printf '%s' \"$OPENROUTER_API_KEY\"; elif keyshroud env | grep -Fxq OPENROUTER_API_KEY; then keyshroud api-key --item keyshroud://OpenRouter; fi"
+    },
+    "local-mlx": {
+      "baseUrl": "http://127.0.0.1:18765/v1",
+      "api": "openai-completions",
+      "apiKey": "local",
+      "models": [
+        {
+          "id": "nanbeige43-opus47",
+          "name": "Nanbeige 4.3 3B Opus 4.7 Distill (MLX 4-bit)",
+          "input": ["text"],
+          "reasoning": true,
+          "thinkingLevelMap": { "minimal": null, "low": null, "high": null },
+          "contextWindow": 16384,
+          "maxTokens": 4096,
+          "compat": {
+            "supportsStore": false,
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStrictMode": false,
+            "thinkingFormat": "qwen-chat-template"
+          }
+        }
+      ]
     }
   }
 }
