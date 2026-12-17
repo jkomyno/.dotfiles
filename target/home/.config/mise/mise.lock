@@ -2072,23 +2072,6 @@ checksum_source = "mise-versions"
 url = "https://github.com/dandavison/delta/releases/download/0.23.0/delta-0.23.0-aarch64-apple-darwin.tar.gz"
 url_api = "https://api.github.com/repos/dandavison/delta/releases/assets/805655133"
 
-[[tools.deno]]
-version = "2.9.9"
-backend = "core:deno"
-specifiers = ["latest"]
-
-[tools.deno."platforms.linux-arm64"]
-checksum = "sha256:30dea419548c4eb5c361b4fe4476332f65a8213518af757a316d1e902b413f44"
-url = "https://dl.deno.land/release/v2.9.9/deno-aarch64-unknown-linux-gnu.zip"
-
-[tools.deno."platforms.linux-x64"]
-checksum = "sha256:96da89ab0779d69b8448930e5ec04b0313577a0efc6a7ed401e3fb01c5e8cf15"
-url = "https://dl.deno.land/release/v2.9.9/deno-x86_64-unknown-linux-gnu.zip"
-
-[tools.deno."platforms.macos-arm64"]
-checksum = "sha256:f8ef0f6142abfdfed75eecd5fab7acc6a324ab3424a85c8b38dd4ad877dc7371"
-url = "https://dl.deno.land/release/v2.9.9/deno-aarch64-apple-darwin.zip"
-
 [[tools.doppler]]
 version = "3.77.1"
 backend = "github:DopplerHQ/cli"
