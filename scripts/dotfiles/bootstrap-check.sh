@@ -91,6 +91,31 @@ case "$(uname -s)" in
 esac
 grep -Fxq "work go --from ${resume_at}" "${HOME}/stages"
 
+commit_origin() {
+  command git -C "${DOTFILES_REPO_URL}" add -- .
+  command git -C "${DOTFILES_REPO_URL}" -c user.name=Test -c user.email=test@example.invalid \
+    -c commit.gpgsign=false commit -qm "$1"
+}
+self_update() {
+  (unset DOTFILES_SKIP_SELF_UPDATE && bootstrap >"${tmp}/self-update" 2>&1)
+}
+
+printf 'upstream fix\n' >"${DOTFILES_REPO_URL}/upstream-fix"
+commit_origin 'Upstream fix'
+printf '# host edit\n' >>"${checkout}/mise.toml"
+self_update
+if [[ "$(git -C "${checkout}" rev-parse HEAD)" != "$(git -C "${DOTFILES_REPO_URL}" rev-parse HEAD)" ]]; then
+  printf 'expected a checkout with local edits to fast-forward\n' >&2
+  exit 1
+fi
+grep -Fxq '# host edit' "${checkout}/mise.toml"
+
+printf '# upstream edit\n' >>"${DOTFILES_REPO_URL}/mise.toml"
+commit_origin 'Overlapping upstream edit'
+self_update
+grep -Fxq '# host edit' "${checkout}/mise.toml"
+grep -Fq 'local changes overlap upstream' "${tmp}/self-update"
+
 export HOME="${tmp}/source-home"
 checkout="${HOME}/work/me/.dotfiles"
 mkdir -p "${checkout}"
@@ -102,4 +127,4 @@ DOTFILES_TEST_FAIL_CLONE=1 bootstrap >"${tmp}/preserved" 2>&1
 grep -Fxq 'host source changes' "${checkout}/host-owned"
 grep -Fxq 'work go ' "${HOME}/stages"
 
-printf 'bootstrap archives recover after failed and interrupted promotion, and existing source trees are preserved\n'
+printf 'bootstrap archives recover after failed and interrupted promotion, edited checkouts fast-forward, and existing source trees are preserved\n'
