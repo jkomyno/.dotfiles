@@ -72,7 +72,8 @@ def corpus_python():
         if found:
             return [found]
     mise = shutil.which("mise") or str(HOME / ".local/bin/mise")
-    return [mise, "exec", "python@3", "--", "python3"]
+    # Unversioned: setup runs mise locked, and the lockfile only knows the pinned Python.
+    return [mise, "exec", "python", "--", "python3"]
 
 
 def compose(harness, view, dry_run):
