@@ -86,10 +86,12 @@ jobs:
           test ! -e /opt/nanobrew
           test ! -e /opt/nb
           HOME="$(mktemp -d)"
+          # A new Mac has no Homebrew and only the system Python 3.9.
+          export PATH="$HOME/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+          python3 --version
           export HOME XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache"
           export XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"
           export MISE_INSTALL_PATH="$HOME/.local/bin/mise"
-          export PATH="$HOME/.local/bin:$PATH"
           bash install/common/mise.sh --binary-only
           scripts/dotfiles/mise-setup-staged.sh --profile full \
             --only install:macos:nanobrew --only install:macos:nanobrew-formulae
@@ -102,6 +104,7 @@ jobs:
           scripts/dotfiles/mise-setup-staged.sh --profile full \
             --only mise:bootstrap:dotfiles:apply
           test -L "$HOME/.config/fish/config.fish"
+          test -d "$HOME/.agents/skills/build"
 
   linux-bootstrap:
     name: Linux bootstrap (${{ matrix.distro }}, ${{ matrix.arch }})
