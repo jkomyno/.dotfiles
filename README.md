@@ -70,6 +70,13 @@ just auth
 
 This drives the interactive login for `gh`, `codex`, and `claude`, skipping any that are already authenticated. See [Authentication](#authentication) for details.
 
+Finally, set the Git identity for this machine. The tracked Git config carries none, and Git refuses to commit until one is set. It lives in an unmanaged file that the tracked config includes:
+
+```sh
+git config --file ~/.config/git/config.local user.name "Your Name"
+git config --file ~/.config/git/config.local user.email "you@example.com"
+```
+
 ## What Setup Does
 
 The root [`setup.sh`](./setup.sh) is intentionally small:

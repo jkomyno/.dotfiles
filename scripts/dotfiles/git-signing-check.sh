@@ -112,11 +112,74 @@ check_with_env_key() {
   check_home=""
 }
 
+# Runs a command against the tracked Git config in an otherwise empty home.
+in_check_home() {
+  env -u GIT_AUTHOR_NAME -u GIT_AUTHOR_EMAIL -u GIT_COMMITTER_NAME -u GIT_COMMITTER_EMAIL \
+    -u EMAIL -u XDG_CONFIG_HOME -u SSH_KEY_COMMENT -u GIT_SSH_SIGNING_KEY -u DOTFILES_SKIP_SSH_KEYGEN \
+    HOME="${check_home}" GIT_CONFIG_NOSYSTEM=1 "$@"
+}
+
+check_identity_is_machine_local() {
+  local local_config
+
+  check_home="$(mktemp -d)"
+  local_config="${check_home}/.config/git/config.local"
+  mkdir -p "${check_home}/.config/git"
+  ln -s "${DOTFILES_ROOT}/target/home/.config/git/config" "${check_home}/.config/git/config"
+
+  if in_check_home git -C "${check_home}" var GIT_AUTHOR_IDENT >/dev/null 2>&1; then
+    error "the tracked Git config must not provide a commit identity"
+    return 1
+  fi
+  if [[ "$(in_check_home bash "${DOTFILES_ROOT}/install/common/git.sh" 2>&1)" != *'config.local user.email'* ]]; then
+    error "git setup did not say how to set the missing identity"
+    return 1
+  fi
+
+  in_check_home git config --file "${local_config}" user.name "Check User"
+  in_check_home git config --file "${local_config}" user.email "check@example.invalid"
+  if [[ "$(in_check_home git -C "${check_home}" var GIT_AUTHOR_IDENT)" != "Check User <check@example.invalid> "* ]]; then
+    error "the identity in config.local was not used"
+    return 1
+  fi
+  if [[ "$(in_check_home bash "${DOTFILES_ROOT}/install/common/git.sh" 2>&1)" == *'config.local'* ]]; then
+    error "git setup asked for an identity that is already set"
+    return 1
+  fi
+  rm -rf "${check_home}"
+  check_home=""
+}
+
+check_generated_key_comment() {
+  local comment
+
+  check_home="$(mktemp -d)"
+  in_check_home bash "${DOTFILES_ROOT}/install/common/ssh.sh" >/dev/null 2>&1
+  read -r _ _ comment <"${check_home}/.ssh/id_ed25519.pub"
+  if [[ "${comment}" != "$(id -un)@$(hostname -s)" ]]; then
+    error "generated SSH key is not labelled after the local user: ${comment}"
+    return 1
+  fi
+  rm -rf "${check_home}"
+
+  check_home="$(mktemp -d)"
+  in_check_home env SSH_KEY_COMMENT="custom comment" bash "${DOTFILES_ROOT}/install/common/ssh.sh" >/dev/null 2>&1
+  read -r _ _ comment <"${check_home}/.ssh/id_ed25519.pub"
+  if [[ "${comment}" != "custom comment" ]]; then
+    error "SSH_KEY_COMMENT was not used: ${comment}"
+    return 1
+  fi
+  rm -rf "${check_home}"
+  check_home=""
+}
+
 main() {
   trap cleanup EXIT
   check_without_key
   check_with_default_key
   check_with_env_key
+  check_identity_is_machine_local
+  check_generated_key_comment
 }
 
 main "$@"

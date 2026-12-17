@@ -6,8 +6,6 @@ if [[ -n "${DOTFILES_DEBUG:-}" ]]; then
 	set -x
 fi
 
-readonly DEFAULT_SSH_KEY_COMMENT="12381818+jkomyno@users.noreply.github.com"
-
 log() {
 	printf '==> %s\n' "$*" >&2
 }
@@ -46,7 +44,8 @@ main() {
 	log "Generating ${key_path}"
 	mkdir -p "${HOME}/.ssh"
 	chmod 700 "${HOME}/.ssh"
-	ssh-keygen -t ed25519 -C "${SSH_KEY_COMMENT:-${DEFAULT_SSH_KEY_COMMENT}}" -f "${key_path}" -N ""
+	# The key belongs to whoever runs setup, so label it after the local user.
+	ssh-keygen -t ed25519 -C "${SSH_KEY_COMMENT:-$(id -un)@$(hostname -s)}" -f "${key_path}" -N ""
 
 	log "New SSH public key:"
 	cat "${key_path}.pub" >&2

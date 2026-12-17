@@ -3,9 +3,10 @@
 # Personal Git defaults shared across machines. Authentication tokens and
 # machine-local private keys belong in the system keychain or ~/.ssh, not here.
 
+# No name or email here. Each machine sets its own in ~/.config/git/config.local
+# (included below), and Git refuses to commit instead of guessing one.
 [user]
-	name = jkomyno
-	email = 12381818+jkomyno@users.noreply.github.com
+	useConfigOnly = true
 
 [core]
 	autocrlf = false
@@ -96,6 +97,13 @@
 
 [gpg]
 	format = ssh
+
+# Machine-local settings, including the commit identity. Unmanaged, so a missing
+# file is fine. Create it with:
+#   git config --file ~/.config/git/config.local user.name "Your Name"
+#   git config --file ~/.config/git/config.local user.email "you@example.com"
+[include]
+	path = ~/.config/git/config.local
 
 [includeIf "gitdir:~/work/composio/"]
 	path = ~/.config/git/config-composio
