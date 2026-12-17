@@ -427,7 +427,7 @@ check_formula_install() {
     '  fi' \
     'fi' \
     'exit 0'
-  printf 'brew "duti"\nbrew "fish"\n' >"${fixture_root}/formulae.Brewfile"
+  printf 'brew "fish"\nbrew "ttyd"\n' >"${fixture_root}/formulae.Brewfile"
 
   : >"${formula_log}"
   env PATH="${fixture_bin}:/usr/bin:/bin" \
@@ -439,7 +439,7 @@ check_formula_install() {
     FORMULA_NB_LOG="${formula_log}" \
     /bin/bash "${DOTFILES_ROOT}/install/macos/common/nanobrew-formulae.sh" >"${out}" 2>&1
   grep -qxF "nb:bundle install ${fixture_root}/formulae.Brewfile" "${formula_log}"
-  [[ -f "${fixture_root}/cache/api/duti.json" && -f "${fixture_root}/cache/api/fish.json" ]]
+  [[ -f "${fixture_root}/cache/api/fish.json" && -f "${fixture_root}/cache/api/ttyd.json" ]]
 
   : >"${formula_log}"
   rm -f "${formula_log}.count"

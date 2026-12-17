@@ -20,7 +20,6 @@ readonly MACOS_STANDBY_DELAY_SECONDS="86400"
 readonly MACOS_HIBERNATE_MODE="3"
 readonly MACOS_AC_SLEEP_MINUTES="0"
 readonly MACOS_FINDER_ICON_ARRANGE_BY="grid"
-readonly NANOBREW_BIN_DIR="${NANOBREW_BIN_DIR:-/opt/nanobrew/prefix/bin}"
 
 log() {
   printf '==> %s\n' "$*" >&2
@@ -166,63 +165,6 @@ defaults_application_shortcuts() {
   defaults write com.google.Chrome NSUserKeyEquivalents -dict-add \
     "Select Previous Tab" "@j" \
     "Select Next Tab" "@k"
-}
-
-defaults_file_associations() {
-  local duti_bin="${NANOBREW_BIN_DIR}/duti"
-  local vscode_bundle_id="com.microsoft.VSCode"
-  local extensions=(
-    ts
-    tsx
-    js
-    mjs
-    cjs
-    css
-    toml
-    rs
-    go
-    json
-    yaml
-    yml
-    sh
-    bash
-    zsh
-    py
-    c
-    cpp
-    h
-    hpp
-  )
-  local extension
-
-  [[ -x "${duti_bin}" ]] || die "duti is not installed; run install:macos:nanobrew-formulae first"
-
-  # File-type handlers are resolved through LaunchServices, which registers
-  # apps lazily (first launch or /Applications scan). On a fresh machine the
-  # cask-installed VS Code is on disk but unregistered, so extensions resolve
-  # to dynamic UTIs (dyn.*) and duti fails with error -50. Force registration
-  # first so the assignments below are reliable without launching the app.
-  local vscode_app="/Applications/Visual Studio Code.app"
-  local lsregister_bin="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
-  if [[ -d "${vscode_app}" && -x "${lsregister_bin}" ]]; then
-    "${lsregister_bin}" -f "${vscode_app}" >/dev/null 2>&1 ||
-      log "Could not register VS Code with LaunchServices; associations may be skipped"
-  fi
-  # VS Code declares support for Markdown's UTI; assigning every role makes it
-  # the default app for opening both .md and .markdown documents.
-  "${duti_bin}" -s "${vscode_bundle_id}" net.daringfireball.markdown all ||
-    log "Skipping Markdown association: duti could not set VS Code as the handler"
-
-  # Keep this list extension-specific so setup changes only the explicitly
-  # requested developer formats, not every type inheriting a broad source UTI.
-  for extension in "${extensions[@]}"; do
-    # Extensions no installed app declares still resolve to a dynamic UTI
-    # (dyn.*), which LaunchServices refuses to assign (duti error -50). Warn
-    # and keep going so one unregistered type cannot abort the remaining
-    # defaults sections.
-    "${duti_bin}" -s "${vscode_bundle_id}" ".${extension}" all ||
-      log "Skipping .${extension} association: LaunchServices has no declared type for it yet"
-  done
 }
 
 defaults_screen_and_screenshots() {
@@ -393,7 +335,6 @@ main() {
   apply_section "General UI defaults" defaults_general_ui
   apply_section "Trackpad, mouse, keyboard, Bluetooth accessories, and input defaults" defaults_input_devices
   apply_section "Application keyboard shortcuts" defaults_application_shortcuts
-  apply_section "Default file associations" defaults_file_associations
   apply_section "Screen and screenshot defaults" defaults_screen_and_screenshots
   apply_section "Finder defaults" defaults_finder
   apply_section "Dock and Mission Control defaults" defaults_dock_and_mission_control
