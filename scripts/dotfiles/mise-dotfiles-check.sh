@@ -295,6 +295,13 @@ verify_dotfiles() {
   fi
 }
 
+# fish writes this file on its first run, which setup triggers before apply.
+seed_fish_default_config() {
+  mkdir -p "${check_home}/.config/fish"
+  printf 'if status is-interactive\n    # Commands to run in interactive sessions can go here\nend\n' \
+    >"${check_home}/.config/fish/config.fish"
+}
+
 main() {
   parse_args "$@"
   trap cleanup EXIT
@@ -315,6 +322,7 @@ main() {
 
   log "Applying repository mise bootstrap dotfiles into temporary HOME"
   verify_check_mode
+  seed_fish_default_config
   run_mise_dotfiles apply --yes
   run_claude_skill_links "${check_home}" --check
   verify_dotfiles
