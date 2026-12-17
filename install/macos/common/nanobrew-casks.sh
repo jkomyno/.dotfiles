@@ -65,18 +65,25 @@ install_nanobrew_casks() {
   # itself. Font casks are tolerated with a warning: nanobrew currently cannot
   # install variable-font releases whose filenames contain axis tags (for
   # example JetBrainsMono[wght].ttf) because it rejects '[' as a glob character
-  # (error.UnsafePath); apps keep failing hard.
+  # (error.UnsafePath). Existing destinations managed outside nanobrew are
+  # skipped so a manually installed app does not block setup; other app
+  # failures stay fatal.
   log "Bundle install failed; retrying casks individually"
-  local cask
+  local cask cask_output
   local -a failures=()
   while IFS= read -r cask; do
     [[ -n "${cask}" ]] || continue
-    if ! "${nb_cmd}" install --cask "${cask}"; then
-      if [[ "${cask}" == font-* ]]; then
-        log "Skipping ${cask}: nanobrew could not install this font"
-      else
-        failures+=("${cask}")
-      fi
+    if cask_output="$("${nb_cmd}" install --cask "${cask}" 2>&1)"; then
+      [[ -z "${cask_output}" ]] || printf '%s\n' "${cask_output}"
+      continue
+    fi
+    printf '%s\n' "${cask_output}" >&2
+    if [[ "${cask_output}" == *"refusing to overwrite existing "* ]]; then
+      log "Skipping ${cask}: existing destination is managed outside nanobrew"
+    elif [[ "${cask}" == font-* ]]; then
+      log "Skipping ${cask}: nanobrew could not install this font"
+    else
+      failures+=("${cask}")
     fi
   done < <(bundle_cask_names "${bundle}")
 

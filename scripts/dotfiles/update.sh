@@ -37,6 +37,7 @@ UPDATE_FAILURES=0
 
 CODEX_MISE_TOOL="npm:@openai/codex"
 PI_MISE_TOOL="github:earendil-works/pi"
+readonly NANOBREW_PREFIX="${NANOBREW_PREFIX:-/opt/nanobrew/prefix}"
 
 usage() {
   cat <<'USAGE'
@@ -95,6 +96,11 @@ bundle_package_names() {
   sed -nE "s/^[[:space:]]*${kind}[[:space:]]+\"([^\"]+)\".*/\1/p" "${file}"
 }
 
+is_managed_nanobrew_cask() {
+  local name="$1"
+  [[ -d "${NANOBREW_PREFIX}/Caskroom/${name}" ]]
+}
+
 # --- components ------------------------------------------------------------
 
 update_mise() {
@@ -140,10 +146,18 @@ update_bundle() {
   while IFS= read -r n; do [[ -n "${n}" ]] && names+=("${n}"); done \
     < <(bundle_package_names "${bundle}" "${kind}")
 
+  local -a managed_names=()
+  local name
+  for name in ${names[@]+"${names[@]}"}; do
+    if [[ "${kind}" != cask ]] || is_managed_nanobrew_cask "${name}"; then
+      managed_names+=("${name}")
+    fi
+  done
+
   if [[ "${CHECK_ONLY}" == true ]]; then
     log "${title}: outdated report via nb"
-    if [[ ${#names[@]} -gt 0 ]]; then
-      nb outdated ${package_args[@]+"${package_args[@]}"} "${names[@]}" || {
+    if [[ ${#managed_names[@]} -gt 0 ]]; then
+      nb outdated ${package_args[@]+"${package_args[@]}"} "${managed_names[@]}" || {
         warn "${title}: nanobrew outdated report failed"
         return 1
       }
@@ -156,9 +170,22 @@ update_bundle() {
   # Converge the (component-scoped) bundle, then upgrade only its packages.
   # A bare `nb upgrade` would upgrade the whole nanobrew prefix, so a
   # cask-only run must not touch formulae and vice versa.
-  nb bundle install "${bundle}" || { warn "${title}: nanobrew bundle did not converge"; rc=1; }
-  if [[ ${#names[@]} -gt 0 ]]; then
-    nb upgrade ${package_args[@]+"${package_args[@]}"} "${names[@]}" || {
+  if [[ "${kind}" == cask ]]; then
+    NANOBREW_BIN_DIR="${NANOBREW_BIN_DIR:-/opt/nanobrew/prefix/bin}" \
+      NANOBREW_CASKS_BUNDLE="${bundle}" \
+      bash "${DOTFILES_ROOT}/install/macos/common/nanobrew-casks.sh" || {
+      warn "${title}: nanobrew bundle did not converge"
+      rc=1
+    }
+    managed_names=()
+    for name in ${names[@]+"${names[@]}"}; do
+      is_managed_nanobrew_cask "${name}" && managed_names+=("${name}")
+    done
+  else
+    nb bundle install "${bundle}" || { warn "${title}: nanobrew bundle did not converge"; rc=1; }
+  fi
+  if [[ ${#managed_names[@]} -gt 0 ]]; then
+    nb upgrade ${package_args[@]+"${package_args[@]}"} "${managed_names[@]}" || {
       warn "${title}: nanobrew package upgrade failed"
       rc=1
     }

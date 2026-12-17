@@ -69,6 +69,7 @@ run_update() {
     DOTFILES="${fixture_root}/repo" \
     PATH="${fixture_bin}:/usr/bin:/bin" \
     NANOBREW_BIN_DIR="${fixture_bin}" \
+    NANOBREW_PREFIX="${fixture_root}/prefix" \
     UPDATE_CHECK_LOG="${fixture_log}" \
     /bin/bash "${fixture_root}/repo/scripts/dotfiles/update.sh" "$@"
 }
@@ -153,10 +154,11 @@ check_missing_jq_status() {
 }
 
 check_bundle_upgrades() {
-  mkdir -p "${fixture_root}/repo/install/macos/common"
-  printf 'cask "handy"\n' >"${fixture_root}/repo/install/macos/common/nanobrew-casks.Brewfile"
+  mkdir -p "${fixture_root}/repo/install/macos/common" "${fixture_root}/prefix/Caskroom/handy"
+  cp "${DOTFILES_ROOT}/install/macos/common/nanobrew-casks.sh" "${fixture_root}/repo/install/macos/common/"
+  printf 'cask "handy"\ncask "google-chrome"\n' >"${fixture_root}/repo/install/macos/common/nanobrew-casks.Brewfile"
   printf 'brew "example"\n' >"${fixture_root}/repo/install/macos/common/nanobrew-formulae.Brewfile"
-  write_executable "${fixture_bin}/uname" '#!/usr/bin/env bash' 'echo Darwin'
+  write_executable "${fixture_bin}/uname" '#!/usr/bin/env bash' 'if [[ "${1:-}" == -m ]]; then echo arm64; else echo Darwin; fi'
   write_executable "${fixture_bin}/nb" \
     '#!/usr/bin/env bash' \
     'printf "nb:%s\n" "$*" >>"${UPDATE_CHECK_LOG}"' \
@@ -197,6 +199,47 @@ check_bundle_upgrades() {
     grep -qF 'upgrade failed' "${fixture_root}/cask-failure.out"
     grep -qF 'update completed with' "${fixture_root}/cask-failure.out"
   done
+}
+
+check_cask_conflicts() {
+  write_executable "${fixture_bin}/uname" '#!/usr/bin/env bash' 'if [[ "${1:-}" == -m ]]; then echo arm64; else echo Darwin; fi'
+  write_executable "${fixture_bin}/nb" \
+    '#!/usr/bin/env bash' \
+    'if [[ "$1" == bundle ]]; then' \
+    '  if grep -qE '\''cask "(raycast|broken)"'\'' "${3:-}" 2>/dev/null; then' \
+    '    printf '\''nb: refusing to overwrite existing app at /Applications/Raycast.app\n'\'' >&2' \
+    '    exit 1' \
+    '  fi' \
+    '  exit 0' \
+    'fi' \
+    'if [[ "$1" == install && "$2" == --cask ]]; then' \
+    '  case "$3" in' \
+    '    raycast) printf '\''nb: refusing to overwrite existing app at /Applications/Raycast.app\n'\'' >&2; exit 1 ;;' \
+    '    broken) printf '\''nb: error: download failed\n'\'' >&2; exit 1 ;;' \
+    '    *) exit 0 ;;' \
+    '  esac' \
+    'fi' \
+    'exit 0'
+
+  printf 'cask "raycast"\ncask "handy"\n' >"${fixture_root}/conflict.Brewfile"
+  if ! env PATH="${fixture_bin}:/usr/bin:/bin" \
+    NANOBREW_BIN_DIR="${fixture_bin}" \
+    NANOBREW_CASKS_BUNDLE="${fixture_root}/conflict.Brewfile" \
+    /bin/bash "${DOTFILES_ROOT}/install/macos/common/nanobrew-casks.sh" >"${fixture_root}/cask-conflict.out" 2>&1; then
+    error "cask install failed on an app installed outside nanobrew"
+    return 1
+  fi
+  grep -qxF '==> Skipping raycast: existing destination is managed outside nanobrew' "${fixture_root}/cask-conflict.out"
+
+  printf 'cask "raycast"\ncask "broken"\n' >"${fixture_root}/broken.Brewfile"
+  if env PATH="${fixture_bin}:/usr/bin:/bin" \
+    NANOBREW_BIN_DIR="${fixture_bin}" \
+    NANOBREW_CASKS_BUNDLE="${fixture_root}/broken.Brewfile" \
+    /bin/bash "${DOTFILES_ROOT}/install/macos/common/nanobrew-casks.sh" >"${fixture_root}/cask-broken.out" 2>&1; then
+    error "cask install hid a real cask failure"
+    return 1
+  fi
+  grep -qxF 'error: failed to install casks: broken' "${fixture_root}/cask-broken.out"
 }
 
 check_skill_pins() (
@@ -314,6 +357,7 @@ main() {
   check_pi_extensions
   check_missing_jq_status
   check_bundle_upgrades
+  check_cask_conflicts
   check_skill_pins
   info "update flow preserves adapter ordering and skill pins and propagates failures"
 }
