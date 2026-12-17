@@ -70,6 +70,30 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: just doctor
 
+  # The doctor job only checks. This one installs, because a GitHub runner has
+  # no /opt/nanobrew or /opt/nb, like a new Mac.
+  macos-bootstrap:
+    name: macOS nanobrew bootstrap
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          persist-credentials: false
+
+      - name: Install nanobrew and its formulae
+        run: |
+          test ! -e /opt/nanobrew
+          test ! -e /opt/nb
+          bash install/common/mise.sh --binary-only
+          export PATH="$HOME/.local/bin:$PATH"
+          scripts/dotfiles/mise-setup-staged.sh --profile full \
+            --only install:macos:nanobrew --only install:macos:nanobrew-formulae
+          test "$(readlink /opt/nb)" = /opt/nanobrew/prefix
+          /opt/nanobrew/prefix/bin/fish --version
+          /opt/nanobrew/prefix/bin/ttyd --version
+          /opt/nanobrew/prefix/bin/tailscale version
+
   linux-bootstrap:
     name: Linux bootstrap (${{ matrix.distro }}, ${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
