@@ -283,6 +283,7 @@ run_repo_mise() {
   mise_cmd="$(mise_bin)" || return 127
 
   env \
+    MISE_AUTO_ENV="${MISE_AUTO_ENV:-true}" \
     MISE_CEILING_PATHS="$(dirname -- "${DOTFILES_ROOT}")" \
     MISE_TRUSTED_CONFIG_PATHS="${DOTFILES_ROOT}/mise.toml:${DOTFILES_ROOT}${MISE_TRUSTED_CONFIG_PATHS:+:${MISE_TRUSTED_CONFIG_PATHS}}" \
     "${mise_cmd}" -C "${DOTFILES_ROOT}" "$@"

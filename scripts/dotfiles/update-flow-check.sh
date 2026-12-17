@@ -279,6 +279,82 @@ check_cask_conflicts() {
   rm -f "${fixture_bin}/curl"
 }
 
+check_nanobrew_update() {
+  local nb_bin="${fixture_root}/nanobrew-bin"
+  local installer="${fixture_root}/nb-installer.sh"
+  local installer_log="${fixture_root}/nb-installer.log"
+  local out="${fixture_root}/nanobrew.out"
+
+  mkdir -p "${nb_bin}"
+  write_executable "${fixture_bin}/uname" '#!/usr/bin/env bash' 'if [[ "${1:-}" == -m ]]; then echo arm64; else echo Darwin; fi'
+  write_executable "${fixture_bin}/curl" \
+    '#!/usr/bin/env bash' \
+    'out=""' \
+    'while [[ $# -gt 0 ]]; do' \
+    '  case "$1" in' \
+    '    -o) out="$2"; shift 2 ;;' \
+    '    *) shift ;;' \
+    '  esac' \
+    'done' \
+    'cp "${FAKE_INSTALLER_SCRIPT}" "${out}"'
+  write_executable "${installer}" \
+    '#!/usr/bin/env bash' \
+    'set -Eeuo pipefail' \
+    'printf "%s\n" "${NANOBREW_INSTALL_VERSION:-missing}" >>"${FAKE_INSTALLER_LOG}"' \
+    'mkdir -p "${FAKE_NANOBREW_BIN_DIR}"' \
+    'version="${FAKE_INSTALLER_FORCE_VERSION:-${NANOBREW_INSTALL_VERSION:-0.0.0}}"' \
+    'version="${version#v}"' \
+    'printf "%s\n" "${version}" >"${FAKE_NANOBREW_BIN_DIR}/version"'
+  write_executable "${nb_bin}/nb" \
+    '#!/usr/bin/env bash' \
+    'if [[ "${1:-}" == --version ]]; then cat "${FAKE_NANOBREW_BIN_DIR}/version"; fi'
+  printf '0.1.215\n' >"${nb_bin}/version"
+
+  : >"${installer_log}"
+  env PATH="${fixture_bin}:/usr/bin:/bin" \
+    NANOBREW_BIN_DIR="${nb_bin}" \
+    NANOBREW_VERSION=v0.1.216 \
+    NANOBREW_INSTALL_URL=https://example.invalid/install \
+    FAKE_INSTALLER_SCRIPT="${installer}" \
+    FAKE_NANOBREW_BIN_DIR="${nb_bin}" \
+    FAKE_INSTALLER_LOG="${installer_log}" \
+    /bin/bash "${DOTFILES_ROOT}/install/macos/common/nanobrew.sh" >"${out}" 2>&1
+  [[ "$(cat "${nb_bin}/version")" == '0.1.216' ]]
+  grep -qxF 'v0.1.216' "${installer_log}"
+  grep -qF 'Updating nanobrew 0.1.215 to 0.1.216' "${out}"
+
+  : >"${installer_log}"
+  env PATH="${fixture_bin}:/usr/bin:/bin" \
+    NANOBREW_BIN_DIR="${nb_bin}" \
+    NANOBREW_VERSION=v0.1.216 \
+    NANOBREW_INSTALL_URL=https://example.invalid/install \
+    FAKE_INSTALLER_SCRIPT="${installer}" \
+    FAKE_NANOBREW_BIN_DIR="${nb_bin}" \
+    FAKE_INSTALLER_LOG="${installer_log}" \
+    /bin/bash "${DOTFILES_ROOT}/install/macos/common/nanobrew.sh" >"${out}" 2>&1
+  [[ ! -s "${installer_log}" ]]
+  grep -qF 'nanobrew 0.1.216 already installed' "${out}"
+
+  : >"${installer_log}"
+  printf '0.1.215\n' >"${nb_bin}/version"
+  if env PATH="${fixture_bin}:/usr/bin:/bin" \
+    NANOBREW_BIN_DIR="${nb_bin}" \
+    NANOBREW_VERSION=v0.1.216 \
+    NANOBREW_INSTALL_URL=https://example.invalid/install \
+    FAKE_INSTALLER_SCRIPT="${installer}" \
+    FAKE_NANOBREW_BIN_DIR="${nb_bin}" \
+    FAKE_INSTALLER_LOG="${installer_log}" \
+    FAKE_INSTALLER_FORCE_VERSION=0.1.215 \
+    /bin/bash "${DOTFILES_ROOT}/install/macos/common/nanobrew.sh" >"${out}" 2>&1; then
+    error "nanobrew installer accepted a stale fallback version"
+    return 1
+  fi
+  [[ "$(wc -l <"${installer_log}" | tr -d ' ')" == 2 ]]
+  grep -qF 'nanobrew installer produced version 0.1.215; expected 0.1.216' "${out}"
+  grep -qF 'error: failed to install nanobrew 0.1.216' "${out}"
+  rm -f "${fixture_bin}/curl"
+}
+
 check_skill_pins() (
   local repo="${fixture_root}/repo" skills_remote="${fixture_root}/skills-remote"
   local dotfiles_remote="${fixture_root}/dotfiles-remote" publisher="${fixture_root}/publisher"
@@ -395,6 +471,7 @@ main() {
   check_missing_jq_status
   check_bundle_upgrades
   check_cask_conflicts
+  check_nanobrew_update
   check_skill_pins
   info "update flow preserves adapter ordering and skill pins and propagates failures"
 }
