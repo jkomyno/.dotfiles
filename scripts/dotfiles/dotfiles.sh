@@ -31,6 +31,15 @@ for arg in "$@"; do
 done
 if "${targeted}"; then native apply "$@"; exit; fi
 
+# fish writes this stub on its first run, and the formula step runs fish before
+# the managed config.fish is linked. Only a first bootstrap forces the apply.
+fish_config="${HOME}/.config/fish/config.fish"
+if ! "${preview}" && [[ -f "${fish_config}" && ! -L "${fish_config}" ]] &&
+  [[ "$(<"${fish_config}")" == $'if status is-interactive\n    # Commands to run in interactive sessions can go here\nend' ]]; then
+  info "replacing the default config.fish that fish created"
+  rm -f "${fish_config}"
+fi
+
 # Existing skill directories need the corpus even for the apply preflight.
 if ! "${preview}"; then
   bash "${script_dir}/claude-skill-links.sh" --init-source
