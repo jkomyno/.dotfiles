@@ -81,18 +81,27 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install nanobrew and its formulae
+      - name: Install nanobrew formulae, then apply dotfiles, in a fresh home
         run: |
           test ! -e /opt/nanobrew
           test ! -e /opt/nb
-          bash install/common/mise.sh --binary-only
+          HOME="$(mktemp -d)"
+          export HOME XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache"
+          export XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"
+          export MISE_INSTALL_PATH="$HOME/.local/bin/mise"
           export PATH="$HOME/.local/bin:$PATH"
+          bash install/common/mise.sh --binary-only
           scripts/dotfiles/mise-setup-staged.sh --profile full \
             --only install:macos:nanobrew --only install:macos:nanobrew-formulae
           test "$(readlink /opt/nb)" = /opt/nanobrew/prefix
           /opt/nanobrew/prefix/bin/fish --version
           /opt/nanobrew/prefix/bin/ttyd --version
           /opt/nanobrew/prefix/bin/tailscale version
+          ls -la "$HOME/.config/fish" || true
+          # No --force-dotfiles, like a rerun after a failed first bootstrap.
+          scripts/dotfiles/mise-setup-staged.sh --profile full \
+            --only mise:bootstrap:dotfiles:apply
+          test -L "$HOME/.config/fish/config.fish"
 
   linux-bootstrap:
     name: Linux bootstrap (${{ matrix.distro }}, ${{ matrix.arch }})
