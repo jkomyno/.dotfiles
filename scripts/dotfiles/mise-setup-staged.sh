@@ -38,7 +38,6 @@ setup_plan=(
   "task|install:common:claude|install/common/claude.sh"
   "task|install:common:agents|install/common/agents.sh"
   "task|install:common:paseo|install/common/paseo.sh"
-  "task|install:common:amp|install/common/amp.sh"
   "task|install:common:vscode-extensions|install/common/vscode-extensions.sh"
   "task|install:macos:defaults|install/macos/common/defaults.sh"
   "task|install:macos:fairy-cursor|tasks/install/macos/fairy-cursor"
@@ -58,7 +57,6 @@ optional_steps=(
   "install:common:rust-cache"
   "install:common:claude"
   "install:common:agents"
-  "install:common:amp"
   "install:common:vscode-extensions"
 )
 
@@ -263,7 +261,7 @@ step_selected() {
     install:common:rust-cache) profile_has system-engineering || return 1 ;;
     install:macos:sudoers-nopasswd) [[ "${DOTFILES_PROFILE}" == full && "${DOTFILES_ENABLE_NOPASSWD_SUDO:-0}" == 1 ]] || return 1 ;;
     install:macos:command-line-tools|install:macos:fairy-cursor|install:linux:packages) ;;
-    install:macos:*|install:linux:login-shell|install:common:vscode-extensions|install:common:amp) [[ "${DOTFILES_PROFILE}" == full ]] || return 1 ;;
+    install:macos:*|install:linux:login-shell|install:common:vscode-extensions) [[ "${DOTFILES_PROFILE}" == full ]] || return 1 ;;
   esac
   ((index >= filter_from_index && index <= filter_until_index)) || return 1
 
