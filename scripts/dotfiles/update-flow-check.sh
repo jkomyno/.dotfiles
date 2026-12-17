@@ -300,10 +300,28 @@ check_cask_conflicts() {
   rm -f "${fixture_bin}/curl"
 }
 
+run_nanobrew_install() {
+  env PATH="${fixture_bin}:/usr/bin:/bin" \
+    NANOBREW_BIN_DIR="${nb_bin}" \
+    NANOBREW_PREFIX="${nb_prefix}" \
+    NANOBREW_SHORT_PREFIX="${nb_short}" \
+    NANOBREW_VERSION=v0.1.216 \
+    NANOBREW_INSTALL_URL=https://example.invalid/install \
+    FAKE_INSTALLER_SCRIPT="${installer}" \
+    FAKE_NANOBREW_BIN_DIR="${nb_bin}" \
+    FAKE_INSTALLER_LOG="${installer_log}" \
+    FAKE_SUDO_LOG="${sudo_log}" \
+    "$@" \
+    /bin/bash "${DOTFILES_ROOT}/install/macos/common/nanobrew.sh" >"${out}" 2>&1
+}
+
 check_nanobrew_update() {
   local nb_bin="${fixture_root}/nanobrew-bin"
+  local nb_prefix="${fixture_root}/nanobrew-prefix"
+  local nb_short="${fixture_root}/nb-short"
   local installer="${fixture_root}/nb-installer.sh"
   local installer_log="${fixture_root}/nb-installer.log"
+  local sudo_log="${fixture_root}/nb-sudo.log"
   local out="${fixture_root}/nanobrew.out"
 
   mkdir -p "${nb_bin}"
@@ -328,65 +346,66 @@ check_nanobrew_update() {
     'printf "%s\n" "${version}" >"${FAKE_NANOBREW_BIN_DIR}/version"'
   write_executable "${nb_bin}/nb" \
     '#!/usr/bin/env bash' \
-    'if [[ "${1:-}" == --version ]]; then cat "${FAKE_NANOBREW_BIN_DIR}/version"; fi'
+    'if [[ "${1:-}" == --version ]]; then cat "${FAKE_NANOBREW_BIN_DIR}/version"; fi' \
+    'if [[ "${1:-}" == init ]]; then ln -s "${NANOBREW_PREFIX}" "${NANOBREW_SHORT_PREFIX}"; fi'
+  write_executable "${fixture_bin}/sudo" \
+    '#!/usr/bin/env bash' \
+    '[[ "${FAKE_SUDO_FAIL:-0}" != 1 ]] || exit 1' \
+    'printf "%s\n" "$*" >>"${FAKE_SUDO_LOG}"' \
+    'exec "$@"'
   printf '0.1.215\n' >"${nb_bin}/version"
 
   : >"${installer_log}"
-  env PATH="${fixture_bin}:/usr/bin:/bin" \
-    NANOBREW_BIN_DIR="${nb_bin}" \
-    NANOBREW_VERSION=v0.1.216 \
-    NANOBREW_INSTALL_URL=https://example.invalid/install \
-    FAKE_INSTALLER_SCRIPT="${installer}" \
-    FAKE_NANOBREW_BIN_DIR="${nb_bin}" \
-    FAKE_INSTALLER_LOG="${installer_log}" \
-    /bin/bash "${DOTFILES_ROOT}/install/macos/common/nanobrew.sh" >"${out}" 2>&1
+  : >"${sudo_log}"
+  run_nanobrew_install
   [[ "$(cat "${nb_bin}/version")" == '0.1.216' ]]
   grep -qxF 'v0.1.216' "${installer_log}"
   grep -qF 'Updating nanobrew 0.1.215 to 0.1.216' "${out}"
+  if [[ "$(readlink "${nb_short}" 2>/dev/null)" != "${nb_prefix}" ]]; then
+    error "nanobrew install left the short-prefix symlink missing"
+    return 1
+  fi
+  [[ "$(cat "${sudo_log}")" == "${nb_bin}/nb init" ]]
 
   : >"${installer_log}"
-  env PATH="${fixture_bin}:/usr/bin:/bin" \
-    NANOBREW_BIN_DIR="${nb_bin}" \
-    NANOBREW_VERSION=v0.1.216 \
-    NANOBREW_INSTALL_URL=https://example.invalid/install \
-    FAKE_INSTALLER_SCRIPT="${installer}" \
-    FAKE_NANOBREW_BIN_DIR="${nb_bin}" \
-    FAKE_INSTALLER_LOG="${installer_log}" \
-    /bin/bash "${DOTFILES_ROOT}/install/macos/common/nanobrew.sh" >"${out}" 2>&1
+  : >"${sudo_log}"
+  run_nanobrew_install
   [[ ! -s "${installer_log}" ]]
+  [[ ! -s "${sudo_log}" ]]
   grep -qF 'nanobrew 0.1.216 already installed' "${out}"
+
+  rm -f "${nb_short}"
+  run_nanobrew_install
+  [[ ! -s "${installer_log}" ]]
+  if [[ "$(readlink "${nb_short}" 2>/dev/null)" != "${nb_prefix}" ]]; then
+    error "an already installed nanobrew kept a missing short-prefix symlink"
+    return 1
+  fi
+
+  rm -f "${nb_short}"
+  if run_nanobrew_install FAKE_SUDO_FAIL=1; then
+    error "nanobrew install passed without the short-prefix symlink"
+    return 1
+  fi
+  grep -qF "nb init' failed" "${out}"
+  run_nanobrew_install
 
   : >"${installer_log}"
   printf '0.1.217\n' >"${nb_bin}/version"
-  env PATH="${fixture_bin}:/usr/bin:/bin" \
-    NANOBREW_BIN_DIR="${nb_bin}" \
-    NANOBREW_VERSION=v0.1.216 \
-    NANOBREW_INSTALL_URL=https://example.invalid/install \
-    FAKE_INSTALLER_SCRIPT="${installer}" \
-    FAKE_NANOBREW_BIN_DIR="${nb_bin}" \
-    FAKE_INSTALLER_LOG="${installer_log}" \
-    /bin/bash "${DOTFILES_ROOT}/install/macos/common/nanobrew.sh" >"${out}" 2>&1
+  run_nanobrew_install
   [[ ! -s "${installer_log}" ]]
   grep -qF 'nanobrew 0.1.217 already installed (minimum 0.1.216)' "${out}"
 
   : >"${installer_log}"
   printf '0.1.215\n' >"${nb_bin}/version"
-  if env PATH="${fixture_bin}:/usr/bin:/bin" \
-    NANOBREW_BIN_DIR="${nb_bin}" \
-    NANOBREW_VERSION=v0.1.216 \
-    NANOBREW_INSTALL_URL=https://example.invalid/install \
-    FAKE_INSTALLER_SCRIPT="${installer}" \
-    FAKE_NANOBREW_BIN_DIR="${nb_bin}" \
-    FAKE_INSTALLER_LOG="${installer_log}" \
-    FAKE_INSTALLER_FORCE_VERSION=0.1.215 \
-    /bin/bash "${DOTFILES_ROOT}/install/macos/common/nanobrew.sh" >"${out}" 2>&1; then
+  if run_nanobrew_install FAKE_INSTALLER_FORCE_VERSION=0.1.215; then
     error "nanobrew installer accepted a stale fallback version"
     return 1
   fi
   [[ "$(wc -l <"${installer_log}" | tr -d ' ')" == 2 ]]
   grep -qF 'nanobrew installer produced version 0.1.215; expected at least 0.1.216' "${out}"
   grep -qF 'error: failed to install nanobrew 0.1.216' "${out}"
-  rm -f "${fixture_bin}/curl"
+  rm -f "${fixture_bin}/curl" "${fixture_bin}/sudo"
 }
 
 check_formula_install() {
