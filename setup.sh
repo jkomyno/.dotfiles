@@ -70,6 +70,8 @@ has_tty() {
 cleanup_sudo_macos() {
   if [[ -n "${SUDO_KEEPALIVE_PID:-}" ]]; then
     kill "${SUDO_KEEPALIVE_PID}" >/dev/null 2>&1 || true
+    # Reap it here so bash does not print "Terminated: 15" under a real error.
+    wait "${SUDO_KEEPALIVE_PID}" 2>/dev/null || true
   fi
 
   # Invalidate the cached sudo timestamp so elevated access does not outlive
