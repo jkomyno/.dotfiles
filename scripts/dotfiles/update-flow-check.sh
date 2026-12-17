@@ -393,22 +393,85 @@ check_formula_install() {
   local formula_bin="${fixture_root}/formula-bin"
   local formula_log="${fixture_root}/formula-nb.log"
   local out="${fixture_root}/formulae.out"
+  local attempt_count
 
   mkdir -p "${formula_bin}"
   write_executable "${fixture_bin}/uname" '#!/usr/bin/env bash' 'if [[ "${1:-}" == -m ]]; then echo arm64; else echo Darwin; fi'
+  write_executable "${fixture_bin}/curl" \
+    '#!/usr/bin/env bash' \
+    'out=""' \
+    'url=""' \
+    'while [[ $# -gt 0 ]]; do' \
+    '  case "$1" in' \
+    '    -o) out="$2"; shift 2 ;;' \
+    '    http://*|https://*) url="$1"; shift ;;' \
+    '    *) shift ;;' \
+    '  esac' \
+    'done' \
+    'name="${url##*/}"' \
+    'name="${name%.json}"' \
+    'printf "{\"name\":\"%s\",\"versions\":{\"stable\":\"1.0\"},\"dependencies\":[],\"uses_from_macos\":[]}\n" "${name}" >"${out}"'
   write_executable "${formula_bin}/nb" \
     '#!/usr/bin/env bash' \
     'if [[ "$1" == --version ]]; then echo "${NB_STUB_VERSION:-0.1.216}"; exit 0; fi' \
-    'printf "nb:%s\n" "$*" >>"${FORMULA_NB_LOG}"'
+    'printf "nb:%s\n" "$*" >>"${FORMULA_NB_LOG}"' \
+    'if [[ "$1" == bundle && "${FORMULA_NB_FAIL:-none}" != none ]]; then' \
+    '  mode="${FORMULA_NB_FAIL:-none}"' \
+    '  if [[ "${mode}" == always ]]; then exit 1; fi' \
+    '  if [[ "${mode}" == twice ]]; then' \
+    '    count_file="${FORMULA_NB_LOG}.count"' \
+    '    count="$(cat "${count_file}" 2>/dev/null || echo 0)"' \
+    '    count=$((count + 1))' \
+    '    printf "%s\n" "${count}" >"${count_file}"' \
+    '    if ((count <= 2)); then exit 1; fi' \
+    '  fi' \
+    'fi' \
+    'exit 0'
   printf 'brew "duti"\nbrew "fish"\n' >"${fixture_root}/formulae.Brewfile"
 
   : >"${formula_log}"
   env PATH="${fixture_bin}:/usr/bin:/bin" \
     NANOBREW_BIN_DIR="${formula_bin}" \
+    NANOBREW_PREFIX="${fixture_root}/prefix" \
+    NANOBREW_CACHE_DIR="${fixture_root}/cache" \
     NANOBREW_FORMULAE_BUNDLE="${fixture_root}/formulae.Brewfile" \
+    NANOBREW_FORMULAE_RETRY_DELAY=0 \
     FORMULA_NB_LOG="${formula_log}" \
     /bin/bash "${DOTFILES_ROOT}/install/macos/common/nanobrew-formulae.sh" >"${out}" 2>&1
   grep -qxF "nb:bundle install ${fixture_root}/formulae.Brewfile" "${formula_log}"
+  [[ -f "${fixture_root}/cache/api/duti.json" && -f "${fixture_root}/cache/api/fish.json" ]]
+
+  : >"${formula_log}"
+  rm -f "${formula_log}.count"
+  env PATH="${fixture_bin}:/usr/bin:/bin" \
+    NANOBREW_BIN_DIR="${formula_bin}" \
+    NANOBREW_PREFIX="${fixture_root}/prefix" \
+    NANOBREW_CACHE_DIR="${fixture_root}/cache" \
+    NANOBREW_FORMULAE_BUNDLE="${fixture_root}/formulae.Brewfile" \
+    NANOBREW_FORMULAE_RETRY_DELAY=0 \
+    FORMULA_NB_LOG="${formula_log}" \
+    FORMULA_NB_FAIL=twice \
+    /bin/bash "${DOTFILES_ROOT}/install/macos/common/nanobrew-formulae.sh" >"${out}" 2>&1
+  attempt_count="$(grep -c '^nb:bundle install' "${formula_log}")"
+  [[ "${attempt_count}" == 3 ]]
+  grep -qF 'Bundle install failed; retrying nanobrew formula bundle' "${out}"
+
+  : >"${formula_log}"
+  if env PATH="${fixture_bin}:/usr/bin:/bin" \
+    NANOBREW_BIN_DIR="${formula_bin}" \
+    NANOBREW_PREFIX="${fixture_root}/prefix" \
+    NANOBREW_CACHE_DIR="${fixture_root}/cache" \
+    NANOBREW_FORMULAE_BUNDLE="${fixture_root}/formulae.Brewfile" \
+    NANOBREW_FORMULAE_RETRY_DELAY=0 \
+    FORMULA_NB_LOG="${formula_log}" \
+    FORMULA_NB_FAIL=always \
+    /bin/bash "${DOTFILES_ROOT}/install/macos/common/nanobrew-formulae.sh" >"${out}" 2>&1; then
+    error "formula install hid a persisted failure"
+    return 1
+  fi
+  attempt_count="$(grep -c '^nb:bundle install' "${formula_log}")"
+  [[ "${attempt_count}" == 3 ]]
+  grep -qF 'error: failed to install nanobrew formula bundle' "${out}"
 
   : >"${formula_log}"
   if env PATH="${fixture_bin}:/usr/bin:/bin" \
@@ -422,6 +485,7 @@ check_formula_install() {
   fi
   grep -qF 'nanobrew 0.1.215 is older than required 0.1.216' "${out}"
   [[ ! -s "${formula_log}" ]]
+  rm -f "${fixture_bin}/curl"
 }
 
 check_staged_mise_env() {
