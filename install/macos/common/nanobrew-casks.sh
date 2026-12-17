@@ -7,6 +7,7 @@ if [[ -n "${DOTFILES_DEBUG:-}" ]]; then
 fi
 
 readonly NANOBREW_BIN_DIR="${NANOBREW_BIN_DIR:-/opt/nanobrew/prefix/bin}"
+readonly NANOBREW_CACHE_DIR="${NANOBREW_CACHE_DIR:-/opt/nanobrew/cache}"
 readonly NANOBREW_CASKS_BUNDLE_NAME="nanobrew-casks.Brewfile"
 
 log() {
@@ -47,6 +48,53 @@ bundle_cask_names() {
   sed -nE 's/^[[:space:]]*cask[[:space:]]+"([^"]+)".*/\1/p' "$1"
 }
 
+sha256_file() {
+  local file="$1"
+  if command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "${file}" | awk '{print $1}'
+  elif command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "${file}" | awk '{print $1}'
+  else
+    return 1
+  fi
+}
+
+seed_verified_cask_blob() {
+  local nb_cmd="$1"
+  local cask="$2"
+  local metadata url sha cache_dir download actual
+
+  metadata="$("${nb_cmd}" info --cask "${cask}" 2>/dev/null)" || return 1
+  url="$(printf '%s\n' "${metadata}" | sed -nE 's/^[[:space:]]*url: (https?:\/\/[^[:space:]]+).*/\1/p' | head -n 1)"
+  sha="$(printf '%s\n' "${metadata}" | sed -nE 's/^[[:space:]]*sha256: ([0-9a-f]{64}).*/\1/p' | head -n 1)"
+  [[ -n "${url}" && -n "${sha}" ]] || return 1
+
+  # nanobrew's native downloader advertises Accept-Encoding: gzip but hashes
+  # the raw response without decompressing it. Mirrors that gzip DMG payloads
+  # (VLC's sooftware mirror) then fail SHA-256 even though the file is intact.
+  # Fetch with curl and seed nanobrew's verified blob cache so install proceeds.
+  cache_dir="${NANOBREW_CACHE_DIR}/blobs"
+  mkdir -p "${cache_dir}" || return 1
+  download="$(mktemp "${cache_dir}/.${sha}.XXXXXX")" || return 1
+  if ! curl -fsSL --connect-timeout 30 --max-time 900 --retry 2 \
+    -H 'Accept-Encoding: identity' -o "${download}" "${url}"; then
+    rm -f "${download}"
+    return 1
+  fi
+  actual="$(sha256_file "${download}")" || {
+    rm -f "${download}"
+    return 1
+  }
+  if [[ "${actual}" != "${sha}" ]]; then
+    rm -f "${download}"
+    return 1
+  fi
+  mv -f "${download}" "${cache_dir}/${sha}" || {
+    rm -f "${download}"
+    return 1
+  }
+}
+
 install_nanobrew_casks() {
   local nb_cmd
   local bundle
@@ -80,6 +128,18 @@ install_nanobrew_casks() {
     printf '%s\n' "${cask_output}" >&2
     if [[ "${cask_output}" == *"refusing to overwrite existing "* ]]; then
       log "Skipping ${cask}: existing destination is managed outside nanobrew"
+    elif [[ "${cask_output}" == *"error.ChecksumMismatch"* ]]; then
+      if seed_verified_cask_blob "${nb_cmd}" "${cask}"; then
+        log "Retrying ${cask} with a curl-verified download"
+        if cask_output="$("${nb_cmd}" install --cask "${cask}" 2>&1)"; then
+          [[ -z "${cask_output}" ]] || printf '%s\n' "${cask_output}"
+        else
+          printf '%s\n' "${cask_output}" >&2
+          failures+=("${cask}")
+        fi
+      else
+        failures+=("${cask}")
+      fi
     elif [[ "${cask}" == font-* ]]; then
       log "Skipping ${cask}: nanobrew could not install this font"
     else

@@ -205,7 +205,16 @@ check_cask_conflicts() {
   write_executable "${fixture_bin}/uname" '#!/usr/bin/env bash' 'if [[ "${1:-}" == -m ]]; then echo arm64; else echo Darwin; fi'
   write_executable "${fixture_bin}/nb" \
     '#!/usr/bin/env bash' \
+    'if [[ "$1" == info && "$2" == --cask && "$3" == checksum ]]; then' \
+    '  printf "Checksum Fixture 1.0\n  url: https://example.invalid/checksum.dmg\n  sha256: c0b1b17806c8db5dde2f98737f0fa3f61be3e10ba87a1292d9dd6d18ff558b24\n"' \
+    '  exit 0' \
+    'fi' \
     'if [[ "$1" == bundle ]]; then' \
+    '  if grep -qE '\''cask "checksum"'\'' "${3:-}" 2>/dev/null; then' \
+    '    printf "nb: error: SHA256 verification failed for checksum\n" >&2' \
+    '    printf "nb: failed to install cask checksum: error.ChecksumMismatch\n" >&2' \
+    '    exit 1' \
+    '  fi' \
     '  if grep -qE '\''cask "(raycast|broken)"'\'' "${3:-}" 2>/dev/null; then' \
     '    printf '\''nb: refusing to overwrite existing app at /Applications/Raycast.app\n'\'' >&2' \
     '    exit 1' \
@@ -216,6 +225,11 @@ check_cask_conflicts() {
     '  case "$3" in' \
     '    raycast) printf '\''nb: refusing to overwrite existing app at /Applications/Raycast.app\n'\'' >&2; exit 1 ;;' \
     '    broken) printf '\''nb: error: download failed\n'\'' >&2; exit 1 ;;' \
+    '    checksum)' \
+    '      if [[ -f "${NANOBREW_CACHE_DIR:-}/blobs/c0b1b17806c8db5dde2f98737f0fa3f61be3e10ba87a1292d9dd6d18ff558b24" ]]; then exit 0; fi' \
+    '      printf "nb: error: SHA256 verification failed for checksum\n" >&2' \
+    '      printf "nb: failed to install cask checksum: error.ChecksumMismatch\n" >&2' \
+    '      exit 1 ;;' \
     '    *) exit 0 ;;' \
     '  esac' \
     'fi' \
@@ -240,6 +254,29 @@ check_cask_conflicts() {
     return 1
   fi
   grep -qxF 'error: failed to install casks: broken' "${fixture_root}/cask-broken.out"
+
+  write_executable "${fixture_bin}/curl" \
+    '#!/usr/bin/env bash' \
+    'out=""' \
+    'while [[ $# -gt 0 ]]; do' \
+    '  case "$1" in' \
+    '    -o) out="$2"; shift 2 ;;' \
+    '    *) shift ;;' \
+    '  esac' \
+    'done' \
+    'printf "verified blob\n" >"${out}"'
+  printf 'cask "checksum"\ncask "handy"\n' >"${fixture_root}/checksum.Brewfile"
+  if ! env PATH="${fixture_bin}:/usr/bin:/bin" \
+    NANOBREW_BIN_DIR="${fixture_bin}" \
+    NANOBREW_CACHE_DIR="${fixture_root}/cache" \
+    NANOBREW_CASKS_BUNDLE="${fixture_root}/checksum.Brewfile" \
+    /bin/bash "${DOTFILES_ROOT}/install/macos/common/nanobrew-casks.sh" >"${fixture_root}/cask-checksum.out" 2>&1; then
+    error "cask install failed to recover from a checksum mismatch"
+    return 1
+  fi
+  grep -qxF '==> Retrying checksum with a curl-verified download' "${fixture_root}/cask-checksum.out"
+  [[ -f "${fixture_root}/cache/blobs/c0b1b17806c8db5dde2f98737f0fa3f61be3e10ba87a1292d9dd6d18ff558b24" ]]
+  rm -f "${fixture_bin}/curl"
 }
 
 check_skill_pins() (
