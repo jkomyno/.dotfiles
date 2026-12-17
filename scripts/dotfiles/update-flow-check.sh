@@ -46,6 +46,7 @@ prepare_fixture() {
   write_executable "${fixture_root}/repo/scripts/dotfiles/claude-skill-links.sh" '#!/usr/bin/env bash' 'exit 0'
   cp "${SCRIPT_DIR}/update.sh" "${fixture_root}/repo/scripts/dotfiles/update.sh"
   cp "${SCRIPT_DIR}/lib.sh" "${fixture_root}/repo/scripts/dotfiles/lib.sh"
+  cp "${SCRIPT_DIR}/nanobrew-version.sh" "${fixture_root}/repo/scripts/dotfiles/nanobrew-version.sh"
 
   write_executable "${fixture_bin}/git" \
     '#!/usr/bin/env bash' \
@@ -161,6 +162,7 @@ check_bundle_upgrades() {
   write_executable "${fixture_bin}/uname" '#!/usr/bin/env bash' 'if [[ "${1:-}" == -m ]]; then echo arm64; else echo Darwin; fi'
   write_executable "${fixture_bin}/nb" \
     '#!/usr/bin/env bash' \
+    'if [[ "$1" == --version ]]; then echo "${NB_STUB_VERSION:-0.1.216}"; exit 0; fi' \
     'printf "nb:%s\n" "$*" >>"${UPDATE_CHECK_LOG}"' \
     'if [[ "$1" == upgrade && "${NB_STUB_FAIL:-0}" == 1 ]]; then echo "upgrade failed" >&2; exit 1; fi'
 
@@ -199,12 +201,20 @@ check_bundle_upgrades() {
     grep -qF 'upgrade failed' "${fixture_root}/cask-failure.out"
     grep -qF 'update completed with' "${fixture_root}/cask-failure.out"
   done
+
+  : >"${fixture_log}"
+  if NB_STUB_VERSION=0.1.215 run_update casks >"${fixture_root}/cask-old-nb.out" 2>&1; then
+    error "cask update accepted an outdated nanobrew"
+    return 1
+  fi
+  grep -qF 'nanobrew 0.1.215 is older than required 0.1.216' "${fixture_root}/cask-old-nb.out"
 }
 
 check_cask_conflicts() {
   write_executable "${fixture_bin}/uname" '#!/usr/bin/env bash' 'if [[ "${1:-}" == -m ]]; then echo arm64; else echo Darwin; fi'
   write_executable "${fixture_bin}/nb" \
     '#!/usr/bin/env bash' \
+    'if [[ "$1" == --version ]]; then echo "${NB_STUB_VERSION:-0.1.216}"; exit 0; fi' \
     'if [[ "$1" == info && "$2" == --cask && "$3" == checksum ]]; then' \
     '  printf "Checksum Fixture 1.0\n  url: https://example.invalid/checksum.dmg\n  sha256: c0b1b17806c8db5dde2f98737f0fa3f61be3e10ba87a1292d9dd6d18ff558b24\n"' \
     '  exit 0' \
@@ -254,6 +264,17 @@ check_cask_conflicts() {
     return 1
   fi
   grep -qxF 'error: failed to install casks: broken' "${fixture_root}/cask-broken.out"
+
+  printf 'cask "handy"\n' >"${fixture_root}/old-nb.Brewfile"
+  if env PATH="${fixture_bin}:/usr/bin:/bin" \
+    NANOBREW_BIN_DIR="${fixture_bin}" \
+    NB_STUB_VERSION=0.1.215 \
+    NANOBREW_CASKS_BUNDLE="${fixture_root}/old-nb.Brewfile" \
+    /bin/bash "${DOTFILES_ROOT}/install/macos/common/nanobrew-casks.sh" >"${fixture_root}/cask-old-nb.out" 2>&1; then
+    error "cask install accepted an outdated nanobrew"
+    return 1
+  fi
+  grep -qF 'nanobrew 0.1.215 is older than required 0.1.216' "${fixture_root}/cask-old-nb.out"
 
   write_executable "${fixture_bin}/curl" \
     '#!/usr/bin/env bash' \
@@ -336,6 +357,19 @@ check_nanobrew_update() {
   grep -qF 'nanobrew 0.1.216 already installed' "${out}"
 
   : >"${installer_log}"
+  printf '0.1.217\n' >"${nb_bin}/version"
+  env PATH="${fixture_bin}:/usr/bin:/bin" \
+    NANOBREW_BIN_DIR="${nb_bin}" \
+    NANOBREW_VERSION=v0.1.216 \
+    NANOBREW_INSTALL_URL=https://example.invalid/install \
+    FAKE_INSTALLER_SCRIPT="${installer}" \
+    FAKE_NANOBREW_BIN_DIR="${nb_bin}" \
+    FAKE_INSTALLER_LOG="${installer_log}" \
+    /bin/bash "${DOTFILES_ROOT}/install/macos/common/nanobrew.sh" >"${out}" 2>&1
+  [[ ! -s "${installer_log}" ]]
+  grep -qF 'nanobrew 0.1.217 already installed (minimum 0.1.216)' "${out}"
+
+  : >"${installer_log}"
   printf '0.1.215\n' >"${nb_bin}/version"
   if env PATH="${fixture_bin}:/usr/bin:/bin" \
     NANOBREW_BIN_DIR="${nb_bin}" \
@@ -350,9 +384,67 @@ check_nanobrew_update() {
     return 1
   fi
   [[ "$(wc -l <"${installer_log}" | tr -d ' ')" == 2 ]]
-  grep -qF 'nanobrew installer produced version 0.1.215; expected 0.1.216' "${out}"
+  grep -qF 'nanobrew installer produced version 0.1.215; expected at least 0.1.216' "${out}"
   grep -qF 'error: failed to install nanobrew 0.1.216' "${out}"
   rm -f "${fixture_bin}/curl"
+}
+
+check_formula_install() {
+  local formula_bin="${fixture_root}/formula-bin"
+  local formula_log="${fixture_root}/formula-nb.log"
+  local out="${fixture_root}/formulae.out"
+
+  mkdir -p "${formula_bin}"
+  write_executable "${fixture_bin}/uname" '#!/usr/bin/env bash' 'if [[ "${1:-}" == -m ]]; then echo arm64; else echo Darwin; fi'
+  write_executable "${formula_bin}/nb" \
+    '#!/usr/bin/env bash' \
+    'if [[ "$1" == --version ]]; then echo "${NB_STUB_VERSION:-0.1.216}"; exit 0; fi' \
+    'printf "nb:%s\n" "$*" >>"${FORMULA_NB_LOG}"'
+  printf 'brew "duti"\nbrew "fish"\n' >"${fixture_root}/formulae.Brewfile"
+
+  : >"${formula_log}"
+  env PATH="${fixture_bin}:/usr/bin:/bin" \
+    NANOBREW_BIN_DIR="${formula_bin}" \
+    NANOBREW_FORMULAE_BUNDLE="${fixture_root}/formulae.Brewfile" \
+    FORMULA_NB_LOG="${formula_log}" \
+    /bin/bash "${DOTFILES_ROOT}/install/macos/common/nanobrew-formulae.sh" >"${out}" 2>&1
+  grep -qxF "nb:bundle install ${fixture_root}/formulae.Brewfile" "${formula_log}"
+
+  : >"${formula_log}"
+  if env PATH="${fixture_bin}:/usr/bin:/bin" \
+    NANOBREW_BIN_DIR="${formula_bin}" \
+    NANOBREW_FORMULAE_BUNDLE="${fixture_root}/formulae.Brewfile" \
+    FORMULA_NB_LOG="${formula_log}" \
+    NB_STUB_VERSION=0.1.215 \
+    /bin/bash "${DOTFILES_ROOT}/install/macos/common/nanobrew-formulae.sh" >"${out}" 2>&1; then
+    error "formula install accepted an outdated nanobrew"
+    return 1
+  fi
+  grep -qF 'nanobrew 0.1.215 is older than required 0.1.216' "${out}"
+  [[ ! -s "${formula_log}" ]]
+}
+
+check_staged_mise_env() {
+  local staged_mise="${fixture_root}/staged-mise"
+  local staged_log="${fixture_root}/staged-mise.log"
+  local out="${fixture_root}/staged-mise.out"
+
+  write_executable "${staged_mise}" \
+    '#!/usr/bin/env bash' \
+    'printf "MISE_AUTO_ENV=%s ARGS=%s\n" "${MISE_AUTO_ENV:-}" "$*" >>"${STAGED_MISE_LOG}"'
+  : >"${staged_log}"
+
+  if ! (
+    unset MISE_AUTO_ENV
+    env HOME="${fixture_home}" DOTFILES="${DOTFILES_ROOT}" DOTFILES_SELECTION=full \
+      MISE_INSTALL_PATH="${staged_mise}" STAGED_MISE_LOG="${staged_log}" \
+      /bin/bash "${DOTFILES_ROOT}/scripts/dotfiles/mise-setup-staged.sh" --only install:common:ssh
+  ) >"${out}" 2>&1; then
+    error "staged setup failed to run its selected task"
+    return 1
+  fi
+  grep -qF 'MISE_AUTO_ENV=true' "${staged_log}"
+  grep -qF 'install:common:ssh' "${staged_log}"
 }
 
 check_skill_pins() (
@@ -472,6 +564,8 @@ main() {
   check_bundle_upgrades
   check_cask_conflicts
   check_nanobrew_update
+  check_formula_install
+  check_staged_mise_env
   check_skill_pins
   info "update flow preserves adapter ordering and skill pins and propagates failures"
 }

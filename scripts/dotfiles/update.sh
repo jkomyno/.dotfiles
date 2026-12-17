@@ -140,6 +140,13 @@ update_bundle() {
     return 0
   fi
 
+  local nb_version
+  nb_version="$(nanobrew_installed_version nb)"
+  if ! nanobrew_version_at_least "${nb_version}" "${NANOBREW_MINIMUM_VERSION}"; then
+    warn "${title}: nanobrew ${nb_version:-unknown} is older than required ${NANOBREW_MINIMUM_VERSION}; run install/macos/common/nanobrew.sh"
+    return 1
+  fi
+
   local -a names=()
   local -a package_args=()
   [[ "${kind}" == cask ]] && package_args+=(--cask)

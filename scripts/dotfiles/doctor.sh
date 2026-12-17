@@ -133,6 +133,8 @@ check_required_files() {
     "scripts/dotfiles/dotfiles.sh"
     "target/home/.config/mise/dotfiles-profile.sh"
     "scripts/dotfiles/update-flow-check.sh"
+    "scripts/dotfiles/nanobrew-version.sh"
+    "scripts/dotfiles/upstream-health.sh"
     "scripts/dotfiles/claude-skill-links.sh"
     "scripts/dotfiles/mise-setup-staged.sh"
     "scripts/dotfiles/mise-setup-staged-smoke.sh"
@@ -431,6 +433,43 @@ check_packages() {
   fi
 }
 
+check_nanobrew_version() {
+  if ! is_macos || [[ "${DOTFILES_PROFILE}" != full ]]; then
+    return 0
+  fi
+
+  local nb_cmd=""
+  if [[ -x /opt/nanobrew/prefix/bin/nb ]]; then
+    nb_cmd=/opt/nanobrew/prefix/bin/nb
+  elif have nb; then
+    nb_cmd="$(command -v nb)"
+  else
+    return 0
+  fi
+
+  local version
+  version="$(nanobrew_installed_version "${nb_cmd}")"
+  if [[ -z "${version}" ]]; then
+    hard_fail "nanobrew version could not be read from ${nb_cmd}"
+    return
+  fi
+  if nanobrew_version_at_least "${version}" "${NANOBREW_MINIMUM_VERSION}"; then
+    pass "nanobrew ${version} satisfies minimum ${NANOBREW_MINIMUM_VERSION}"
+  else
+    hard_fail "nanobrew ${version} is older than required ${NANOBREW_MINIMUM_VERSION}; run install/macos/common/nanobrew.sh"
+  fi
+}
+
+check_update_flows() {
+  local output
+  if output="$("${SCRIPT_DIR}/update-flow-check.sh" 2>&1)"; then
+    pass "update and install flow checks passed"
+  else
+    printf '%s\n' "${output}" >&2
+    hard_fail "update and install flow checks failed"
+  fi
+}
+
 main() {
   profile_resolve
   profile_report
@@ -446,9 +485,11 @@ main() {
   check_platform_profile
   check_mise_tasks
   check_staged_setup_smoke
+  check_update_flows
   check_services
   check_git_signing_generator
   check_packages
+  check_nanobrew_version
   check_auth
 
   printf '\nsummary: failures=%s warnings=%s\n' "${failures}" "${warnings}"

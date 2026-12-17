@@ -12,6 +12,9 @@ if ! locale >/dev/null 2>&1; then
   export LANG=C
 fi
 
+# shellcheck source=scripts/dotfiles/nanobrew-version.sh
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/nanobrew-version.sh"
+
 dotfiles_repo_root() {
   local script_dir
   script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"

@@ -6,6 +6,9 @@ if [[ -n "${DOTFILES_DEBUG:-}" ]]; then
   set -x
 fi
 
+# shellcheck source=../../../scripts/dotfiles/nanobrew-version.sh
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/../../../scripts/dotfiles/nanobrew-version.sh"
+
 readonly NANOBREW_BIN_DIR="${NANOBREW_BIN_DIR:-/opt/nanobrew/prefix/bin}"
 readonly NANOBREW_CACHE_DIR="${NANOBREW_CACHE_DIR:-/opt/nanobrew/cache}"
 readonly NANOBREW_CASKS_BUNDLE_NAME="nanobrew-casks.Brewfile"
@@ -32,6 +35,14 @@ nanobrew_command() {
   fi
 
   die "nanobrew is not installed; run install/macos/common/nanobrew.sh first"
+}
+
+require_supported_nanobrew() {
+  local version
+  version="$(nanobrew_installed_version "$1")"
+  if ! nanobrew_version_at_least "${version}" "${NANOBREW_MINIMUM_VERSION}"; then
+    die "nanobrew ${version:-unknown} is older than required ${NANOBREW_MINIMUM_VERSION}; run install/macos/common/nanobrew.sh"
+  fi
 }
 
 bundle_file() {
@@ -99,6 +110,7 @@ install_nanobrew_casks() {
   local nb_cmd
   local bundle
   nb_cmd="$(nanobrew_command)"
+  require_supported_nanobrew "${nb_cmd}"
   bundle="$(bundle_file)"
 
   [[ -r "${bundle}" ]] || die "nanobrew cask bundle not found: ${bundle}"

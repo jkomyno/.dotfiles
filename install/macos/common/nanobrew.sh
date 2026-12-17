@@ -6,10 +6,12 @@ if [[ -n "${DOTFILES_DEBUG:-}" ]]; then
   set -x
 fi
 
+# shellcheck source=../../../scripts/dotfiles/nanobrew-version.sh
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/../../../scripts/dotfiles/nanobrew-version.sh"
+
 readonly NANOBREW_INSTALL_URL="${NANOBREW_INSTALL_URL:-https://nanobrew.trilok.ai/install}"
 readonly NANOBREW_BIN_DIR="${NANOBREW_BIN_DIR:-/opt/nanobrew/prefix/bin}"
-readonly DEFAULT_NANOBREW_VERSION="v0.1.216"
-readonly NANOBREW_VERSION="${NANOBREW_VERSION:-${DEFAULT_NANOBREW_VERSION}}"
+readonly NANOBREW_VERSION="${NANOBREW_VERSION:-${NANOBREW_PINNED_VERSION}}"
 
 log() {
   printf '==> %s\n' "$*" >&2
@@ -26,10 +28,9 @@ installed_nanobrew_version() {
     nb_cmd="${NANOBREW_BIN_DIR}/nb"
   elif command -v nb >/dev/null 2>&1; then
     nb_cmd="$(command -v nb)"
-  else
-    return 0
   fi
-  "${nb_cmd}" --version 2>/dev/null | awk '{print $1}'
+  [[ -n "${nb_cmd}" ]] || return 0
+  nanobrew_installed_version "${nb_cmd}"
 }
 
 run_nanobrew_installer() {
@@ -62,8 +63,12 @@ install_nanobrew() {
   local current attempt
   current="$(installed_nanobrew_version || true)"
 
-  if [[ "${current}" == "${wanted}" ]]; then
-    log "nanobrew ${wanted} already installed"
+  if [[ -n "${current}" ]] && nanobrew_version_at_least "${current}" "${wanted}"; then
+    if [[ "${current}" == "${wanted}" ]]; then
+      log "nanobrew ${wanted} already installed"
+    else
+      log "nanobrew ${current} already installed (minimum ${wanted})"
+    fi
     return
   fi
   if [[ -n "${current}" ]]; then
@@ -77,11 +82,11 @@ install_nanobrew() {
   for attempt in 1 2; do
     if run_nanobrew_installer; then
       current="$(installed_nanobrew_version || true)"
-      if [[ "${current}" == "${wanted}" ]]; then
-        log "nanobrew ${wanted} installed"
+      if [[ -n "${current}" ]] && nanobrew_version_at_least "${current}" "${wanted}"; then
+        log "nanobrew ${current} installed"
         return
       fi
-      log "nanobrew installer produced version ${current:-unknown}; expected ${wanted}"
+      log "nanobrew installer produced version ${current:-unknown}; expected at least ${wanted}"
     fi
     if ((attempt < 2)); then
       log "Retrying nanobrew install"
