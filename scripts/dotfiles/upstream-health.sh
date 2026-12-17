@@ -49,7 +49,7 @@ check_metadata() {
   local name="$2"
   local url="${API_BASE}/${kind}/${name}.json"
   local body
-  if ! body="$(curl -fsSL --max-time 30 --compressed "${url}")"; then
+  if ! body="$(curl -fsSL --max-time 30 --retry 5 --retry-delay 1 --compressed "${url}")"; then
     fail "${kind} metadata unavailable for ${name}: ${url}"
     return
   fi
@@ -80,8 +80,12 @@ check_nanobrew_pin() {
   local latest_url latest_tag
   latest_url="$(curl -fsSLI --max-time 30 -o /dev/null -w '%{url_effective}' 'https://github.com/justrach/nanobrew/releases/latest' || true)"
   latest_tag="${latest_url##*/}"
-  if [[ -n "${latest_tag}" && "${latest_tag}" != "${NANOBREW_PINNED_VERSION}" ]]; then
-    info "nanobrew latest release is ${latest_tag}; pinned ${NANOBREW_PINNED_VERSION}"
+  if [[ -n "${latest_tag}" ]]; then
+    if ! nanobrew_version_at_least "${NANOBREW_PINNED_VERSION}" "${latest_tag}"; then
+      fail "nanobrew pin ${NANOBREW_PINNED_VERSION} is older than latest stable ${latest_tag}; update scripts/dotfiles/nanobrew-version.sh"
+    else
+      info "nanobrew pin ${NANOBREW_PINNED_VERSION} is at least latest stable ${latest_tag}"
+    fi
   fi
 }
 
