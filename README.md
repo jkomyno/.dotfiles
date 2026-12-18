@@ -4,13 +4,19 @@
 
 My ([jkomyno](https://x.com/jkomyno)) personal development environment for Apple Silicon Macs, Debian 12, and Ubuntu 24.04. Linux supports x64 and arm64. `setup.sh` provisions a machine, `just doctor` runs diagnostics, and `just update` updates managed tools and configuration.
 
-Mise manages both the toolchain and dotfiles. Edit files under [`target/home`](./target/home), which mirrors `$HOME`. The [`mise.toml`](./mise.toml) mappings deploy them as symlinks, copies, or templates. Nanobrew manages macOS GUI apps and fonts. Claude Code, Codex, and pi share the instructions and skills under [`target/home/.agents`](./target/home/.agents).
+Mise manages both the toolchain and dotfiles. Edit files under [`target/home`](./target/home), which mirrors `$HOME`. The [`mise.toml`](./mise.toml) mappings deploy them as symlinks, copies, or templates. Nanobrew manages macOS GUI apps and fonts. Claude Code, Codex, and Pi share the instructions in [`target/home/.agents/AGENTS.md`](./target/home/.agents/AGENTS.md) and the skills composed from the [`vendor/skills`](./vendor/skills) submodule.
 
 Use `just audit-home` to review home configuration coverage and `just prune-tools`
 to preview obsolete managed tool versions. See [local software maintenance](./docs/maintenance.md)
 for storage policy, cleanup, and configuration ownership.
 
-## Start Here
+This README has three parts:
+
+1. [Start here](#start-here) sets up a machine.
+2. [What gets installed](#what-gets-installed) and [Machine-local state](#machine-local-state) list what setup puts on it and where.
+3. The remaining sections explain how it works: [What setup does](#what-setup-does), [Authentication](#authentication), [Repository layout](#repository-layout), [Tool ownership](#tool-ownership), [Agent configuration](#agent-configuration) with [Work contexts](#work-contexts), [Worktrees](#worktrees) and [Agent skills](#agent-skills), [Always-on background services](#always-on-background-services), [Remote machines](#remote-machines-touch-id-ssh-and-passwordless-sudo), [Remote access](#remote-access-tailscale-and-screen-sharing), [API keys](#api-keys-and-environment-variables), [Shortcuts](#shortcuts), [Changing these dotfiles](#changing-these-dotfiles), [Maintenance](#maintenance) and [Testing changes safely](#testing-changes-safely).
+
+## Start here
 
 On a fresh Apple Silicon Mac, Debian 12 host, or Ubuntu 24.04 host, start with
 `curl` and a working CA certificate store. Then run:
@@ -64,9 +70,9 @@ just doctor
 
 `just doctor` checks the source checkout, staged mise setup, target-shaped dotfiles entries, package ownership, the mise lock refresh path, and whether `gh`, `codex`, and `claude` are authenticated.
 
-Setup signs in to GitHub itself when it runs in a terminal: `gh` prints a one-time code and waits for you to confirm it in the browser. Once signed in, setup uploads this machine's SSH key for authentication and signing, and sets the Git identity from your account when the machine has none. Set `DOTFILES_SKIP_GH_LOGIN=1` to skip the sign-in.
+In the `full` profile, setup signs in to GitHub itself when it runs in a terminal. `gh` prints a one-time code and waits for you to confirm it in the browser. Once signed in, setup uploads this machine's SSH key for authentication and signing, and sets the Git identity from your account when the machine has none. Set `DOTFILES_SKIP_GH_LOGIN=1` to skip the sign-in.
 
-Then sign in to the remaining CLIs (these credentials are never tracked, so setup cannot do it for you):
+Then sign in to the remaining CLIs. These credentials are never tracked, so setup cannot sign in for you:
 
 ```sh
 just auth
@@ -451,7 +457,28 @@ Each row is a `[dotfiles]` mapping. Mappings in a `mise.df-<bundle>.toml` file a
 
 </details>
 
-## What Setup Does
+## Machine-local state
+
+Setup and the tools it installs also write these files. None of them is tracked, so each machine keeps its own. When you delete a work context from `contexts.toml` and run `just context`, it deletes the files that [`contexts.py`](./scripts/dotfiles/contexts.py) generated for that context. The context's agent homes and worktrees stay.
+
+| Path | Written by | Holds | To reset or remove |
+| --- | --- | --- | --- |
+| `~/.config/dotfiles/profile` | `setup.sh` and `just configure` | The profile on the first line, then any extra bundles | `just configure` or `bash setup.sh --profile NAME` replaces it. Without it, setup asks again in a terminal and uses `full` otherwise. |
+| `~/.config/dotfiles/contexts.toml` | `just context add`, the setup questions, or you | The [work contexts](#work-contexts) | Delete a `[contexts.NAME]` table, then run `just context`. |
+| `~/.config/dotfiles/contexts.state.json` | `contexts.py` | The files `contexts.py` generated, so it can delete them later | `just context` deletes it once no generated file is left. |
+| `<root>/.config/mise/conf.d/dotfiles-context.toml` | `contexts.py`, which also trusts it in mise | `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `DOTFILES_CONTEXT` for everything under the context's root | Delete the context, then run `just context`. |
+| `~/.config/git/contexts.gitconfig` | `contexts.py` | One `includeIf` per context root and Git file, included last by the tracked Git config | Delete the context, then run `just context`. |
+| `~/.config/git/contexts.d/NAME` | `contexts.py`, for a context with `git_email` | That context's commit email | Delete the context, then run `just context`. |
+| `~/.config/git/config.local` | `install:common:gh` from the GitHub account, or you | The commit identity and other machine-local Git settings | Edit it with `git config --file ~/.config/git/config.local`. |
+| `~/.config/git/config-composio-signing`, `~/.config/git/allowed_signers` | `install:common:git-signing` | SSH commit-signing settings for this machine's public key | Run `mise run install:common:git-signing` to regenerate them. |
+| `~/.ssh/id_ed25519`, `~/.ssh/id_ed25519.pub` | `install:common:ssh`, when no supported key exists | This machine's SSH key, which `install:common:gh` uploads to GitHub | Setup never removes it. |
+| `~/.ssh/config.local` | You | Per-host SSH settings, included by the managed `~/.ssh/config` | Edit or delete it. |
+| `~/.claude-NAME`, `~/.codex-NAME` | `contexts.py` creates them, the agent reconciler fills them, and `just auth` signs in | A work context's Claude Code and Codex settings, skills, logins and history | Deleting the context keeps them. Delete the folders by hand. |
+| `~/.worktrees`, `<root>/.worktrees` | `contexts.py` creates them, and `git wt` fills them | [Worktrees](#worktrees) of personal repositories and of each work context's repositories | Remove each worktree with `git wt rm`, then delete the empty folder. |
+| `.skills-compose.json` in each skill view | The skill composer | The skills it wrote, so a later compose replaces only those | Keep it. Without it, compose treats its own copies as host-owned and stops. |
+| `${XDG_CACHE_HOME:-~/.cache}/pstack` | `pstack-skill`, on first use | The pinned pstack checkout | Delete it. The next use downloads it again. |
+
+## What setup does
 
 The root [`setup.sh`](./setup.sh) is intentionally small:
 
@@ -461,88 +488,24 @@ The root [`setup.sh`](./setup.sh) is intentionally small:
 4. Installs or finds the pinned standalone `mise` binary.
 5. Runs the staged mise setup order from `scripts/dotfiles/mise-setup-staged.sh`.
 
-The staged setup starts with platform prerequisites, generates an SSH key, applies the platform-specific mise dotfile profile, sets the Linux login shell, installs the complete mise toolchain and runs the shared Git and agent setup. In the full profile the Git setup signs in to GitHub when a terminal is attached, then sets the Git identity and uploads the SSH key. macOS then completes its existing nanobrew, Tailscale, and defaults work; the nanobrew step runs `sudo nb init` when the `/opt/nb` link that relocated bottles need is missing. Linux skips those macOS-only steps.
+The staged setup runs the [setup steps](#setup-steps) in order and skips the ones this machine's profile and OS do not select. In the `full` profile, the GitHub step signs in when a terminal is attached, then sets the Git identity and uploads the SSH key. The nanobrew step runs `sudo nb init` when the `/opt/nb` link that relocated bottles need is missing.
 
 On Linux, `apt` owns OS prerequisites such as zsh, system Python 3 for the bootstrap helpers, build libraries, SSH, and `trash-cli`. Mise owns development runtimes and portable CLI tools, including `fish`, `ffmpeg`, and `ttyd`. If you skip the Linux package step, provide its prerequisites yourself. Desktop Linux configuration, GUI application installation, Tailscale provisioning, and package managers other than Debian `apt` are outside this repository's scope.
 
+macOS user preferences live in [`install/macos/common/defaults.sh`](./install/macos/common/defaults.sh) and are applied through the staged setup task `install:macos:defaults`. The script handles repeatable user-level defaults by default, including a Dock that shows only running applications; clearing saved Dock pins and sudo-backed power/login settings are explicit opt-ins. Per-device machine identity is set once by [`setup.sh`](./setup.sh), defaulting to `Alberto's MacBook Pro`.
+
 ## Authentication
 
-Setup never stores CLI credentials: `gh` keeps its token in the system keyring, while `codex` and `claude` use browser OAuth tied to a subscription. None of that belongs in a git checkout, so signing in happens on each machine. Setup signs in to `gh` itself when it runs in a terminal (skip with `DOTFILES_SKIP_GH_LOGIN=1`). [`scripts/dotfiles/auth.sh`](./scripts/dotfiles/auth.sh) covers `codex`, `claude`, and a `gh` sign-in that was skipped:
+Setup never stores CLI credentials. `gh` keeps its token in the system keyring, while `codex` and `claude` use browser OAuth tied to a subscription. None of that belongs in a git checkout, so signing in happens on each machine. In the `full` profile, setup signs in to `gh` itself when it runs in a terminal (skip with `DOTFILES_SKIP_GH_LOGIN=1`). [`scripts/dotfiles/auth.sh`](./scripts/dotfiles/auth.sh) covers `codex`, `claude`, and a `gh` sign-in that was skipped:
 
 ```sh
 just auth          # log in to gh, codex, and claude (skips any already authenticated)
 just auth-check    # report status only; never launches a login flow
 ```
 
-`just auth` is idempotent — an already-authenticated tool is left untouched, and a tool not installed yet is skipped. `just doctor` reports the same status as warnings (authentication is a manual step, never a hard failure). Once `gh` is authenticated, re-running the GitHub setup step (`mise run install:common:gh`, part of staged setup) sets the Git identity, uploads your SSH key for authentication and signing, and installs the configured `gh` extensions.
+`just auth` is idempotent. It leaves an authenticated tool untouched and skips a tool that is not installed yet. `just doctor` reports the same status as warnings (authentication is a manual step, never a hard failure). Once `gh` is authenticated, re-running the GitHub setup step (`mise run install:common:gh`, part of staged setup) sets the Git identity, uploads your SSH key for authentication and signing, and installs the configured `gh` extensions.
 
-## Remote Machines: TouchID SSH and Passwordless Sudo
-
-Two optional conveniences for driving another Mac (for example over `ssh`):
-
-- **TouchID for SSH.** [Secretive](https://github.com/maxgoedjen/secretive) stores an SSH key in the Secure Enclave and gates every use behind TouchID. Only the `secretive` cask is tracked; the per-host wiring lives in the unmanaged `~/.ssh/config.local` (a global `IdentityAgent` would hijack every host), so a fresh machine is unaffected until you opt a host in. Full walkthrough in [`docs/touchid-ssh.md`](./docs/touchid-ssh.md).
-- **Passwordless sudo.** To stop `sudo` prompting on a machine you administer often, [`install/macos/common/sudoers-nopasswd.sh`](./install/macos/common/sudoers-nopasswd.sh) installs a `visudo`-validated `/etc/sudoers.d` drop-in:
-
-  ```sh
-  just nopasswd-sudo            # enable for the current user (needs your password once)
-  just nopasswd-sudo --check    # report whether it is active
-  just nopasswd-sudo --remove   # undo
-  ```
-
-  This is a deliberate security trade-off — anyone with a shell as your user then has root without a password — so it is strictly opt-in. It stays a no-op inside staged setup unless `DOTFILES_ENABLE_NOPASSWD_SUDO=1` is set. Note that macOS TouchID (`pam_tid`) cannot authorize `sudo` inside an SSH session, so passwordless sudo — not TouchID — is the way to silence remote sudo prompts.
-
-## Remote Access: Tailscale and Screen Sharing
-
-Two layers for reaching a Mac you drive remotely (Tailscale for private connectivity, then Screen Sharing over the tailnet — nothing is exposed publicly):
-
-- **Tailscale (headless daemon).** The `tailscale` Homebrew formula ships `tailscale` and `tailscaled`; it lives in [`nanobrew-formulae.Brewfile`](./install/macos/common/nanobrew-formulae.Brewfile) rather than mise because it needs a root LaunchDaemon, not just a versioned CLI. Staged setup runs [`install/macos/common/tailscale.sh`](./install/macos/common/tailscale.sh), which installs the `tailscaled` system daemon (`install-system-daemon`, needs sudo once) and then guides joining your tailnet. Authentication is interactive by design (browser SSO), so — like `just auth` — it is the one manual step: run `tailscale up` (or set `TAILSCALE_AUTHKEY` to join non-interactively). Re-run any time with `just tailscale`; skip in setup with `DOTFILES_SKIP_TAILSCALE=1`.
-
-  ```sh
-  just tailscale        # (re)install the daemon and guide `tailscale up`
-  tailscale up          # join the tailnet (opens a browser login URL)
-  ```
-
-- **Screen Sharing (native mac-to-mac VNC, opt-in).** [`install/macos/common/screen-sharing.sh`](./install/macos/common/screen-sharing.sh) uses Apple's `kickstart` to activate the Remote Management agent (which serves Screen Sharing) and grant access to all local users, so another Mac connects over `vnc://` and signs in with this machine's account password. It is Apple-to-Apple only — legacy (plaintext) VNC stays disabled. `kickstart` (not a bare `launchctl` load) is required so access is actually configured; enable runs a clean deactivate→activate cycle, which is the headless form of Apple's "disable and re-enable" recovery. Because remote screen access widens the attack surface, it is strictly opt-in and never runs during staged setup:
-
-  ```sh
-  just screen-sharing            # enable (needs sudo once)
-  just screen-sharing --check    # report whether it is enabled
-  just screen-sharing --remove   # disable
-  ```
-
-  Then, from another Mac: Finder → Go → Connect to Server → `vnc://<tailscale-ip>` and log in. **macOS 14+ caveat:** the Screen Recording/Control entitlement is TCC-gated and cannot be granted from the CLI — if a client connects but the screen is black or refused, toggle Screen Sharing ON once in System Settings → General → Sharing on the target Mac. That one grant is GUI/MDM-only; everything else the script handles.
-
-## Always-on Background Services
-
-A few tools need a long-lived process that survives logout and reboot. On macOS, the repository uses launchd. On Linux, it uses systemd user services with lingering. Each service definition is tracked, and the same `just` command manages it on both platforms.
-
-| Service | Kind | Started at setup by | Manage | Bound to |
-| --- | --- | --- | --- | --- |
-| **tailscaled** | system LaunchDaemon (root) | `install:macos:tailscale` | `just tailscale` | tailnet |
-| **Rust cache maintenance** | scheduled user job | `install:common:rust-cache` | `just rust-cache` | managed mbx cache |
-
-- **tailscaled** is a root system daemon installed by Homebrew (`tailscaled install-system-daemon`); it needs sudo once and is not a mise tool. See [Remote Access](#remote-access-tailscale-and-screen-sharing).
-- **Rust cache maintenance** uses Mr Boxington (`mbx`) to share compilations and manage workspace `target` symlinks. It collects inactive build data by age, storage budget, and free disk space. A daily native trigger also runs `mbx gc` between builds. Inspect usage with `mise exec -- mbx cache stats` and policy with `mise exec -- mbx settings ls`; preview collection before changing budgets. Never delete a managed `target` directly or run `cargo clean`; use `mbx clean` for one workspace. macOS uses [`com.jkomyno.rust-cache-maintenance.plist`](./target/home/Library/LaunchAgents/com.jkomyno.rust-cache-maintenance.plist); Linux uses [`rust-cache-maintenance.timer`](./target/home/.config/systemd/user/rust-cache-maintenance.timer).
-
-  ```sh
-  just rust-cache --dry-run   # preview eligible Cargo targets
-  just rust-cache --run       # clean eligible targets now
-  just rust-cache --status    # report scheduler state
-  just rust-cache --remove    # disable scheduled cleanup
-  ```
-
-On macOS, the template-mode plists use `RunAtLoad`; daemon jobs also use `KeepAlive`. They require an active desktop login before they can be bootstrapped from SSH. On Linux, daemon units use `Restart=on-failure`, while scheduled work uses a persistent user timer. Setup enables systemd lingering so both survive logout. If lingering can't be enabled automatically, setup prints the exact `sudo loginctl enable-linger <name>` command. Containers and minimal hosts without a user systemd manager still receive packages, tools, and dotfiles, but service setup warns and skips.
-
-Inspect Linux logs with:
-
-```sh
-journalctl --user -u rust-cache-maintenance.service
-```
-
-On macOS, logs remain under `~/Library/Logs/`.
-
-
-## Repository Layout
+## Repository layout
 
 Shell scripts live in three trees, and each tree has one job:
 
@@ -550,27 +513,27 @@ Shell scripts live in three trees, and each tree has one job:
 - [`tasks/`](./tasks) holds thin [mise task](https://mise.jdx.dev/tasks/) wrappers, a few lines each, that `exec` into `install/` or `scripts/dotfiles/`. They exist only to give scripts stable task names (`install:common:git`, `setup:staged`), declared dependencies, and a place in the staged setup order. No logic lives here.
 - [`scripts/dotfiles/`](./scripts/dotfiles) holds repeatable maintenance and diagnostics (`doctor.sh`, `update.sh`, `versions.sh`), each exposed as a `Justfile` recipe. These run for the life of the machine, not just at first setup.
 
-## Tool Ownership
+## Tool ownership
 
-[`target/home/.config/mise/config.toml`](./target/home/.config/mise/config.toml) is the shared source of truth for language runtimes and command-line development tools, including the prebuilt Conda ffmpeg package. [`config.linux.toml`](./target/home/.config/mise/config.linux.toml) adds Linux-only fish and ttyd tools. The staged setup uses the profile-aware dotfiles helper to expose the active profile under `~/.config/mise/`.
+[`target/home/.config/mise/config.toml`](./target/home/.config/mise/config.toml) is the shared source of truth for language runtimes and command-line development tools. It includes one fragment per bundle from [`bundles/`](./target/home/.config/mise/bundles). [`config.linux.toml`](./target/home/.config/mise/config.linux.toml) adds fish on Linux and includes the Linux-only `personal-extras` fragment, which adds ttyd. The staged setup uses the profile-aware dotfiles helper to expose the active profile under `~/.config/mise/`.
 
-Git and GitHub configuration lives under [`target/home/.config/git`](./target/home/.config/git) and [`target/home/.config/gh/config.yml`](./target/home/.config/gh/config.yml). GitHub CLI authentication state is intentionally not tracked; `gh` stores tokens in the system credential store and `~/.config/gh/hosts.yml`. The commit identity is not tracked either: the tracked Git config sets `user.useConfigOnly` and includes the unmanaged `~/.config/git/config.local`, which the GitHub setup script fills in from the signed-in account when the machine has no identity. Bootstrap generates an Ed25519 SSH key labelled `user@host` when no keypair exists (override with `SSH_KEY_COMMENT`), and the GitHub setup script uploads the public key for authentication and signing once `gh` is signed in.
+Git and GitHub configuration lives under [`target/home/.config/git`](./target/home/.config/git) and [`target/home/.config/gh/config.yml`](./target/home/.config/gh/config.yml). GitHub CLI authentication state is intentionally not tracked; `gh` stores tokens in the system credential store and `~/.config/gh/hosts.yml`. The commit identity is not tracked either. The tracked Git config sets `user.useConfigOnly` and includes the unmanaged `~/.config/git/config.local`, which the GitHub setup script fills in from the signed-in account when the machine has no identity. It then includes `~/.config/git/contexts.gitconfig`, which [work contexts](#work-contexts) generate. In the `full` profile, setup generates an Ed25519 SSH key labelled `user@host` when no keypair exists (override with `SSH_KEY_COMMENT`), and the GitHub setup script uploads the public key for authentication and signing once `gh` is signed in.
 
-[`install/macos/common/nanobrew-casks.Brewfile`](./install/macos/common/nanobrew-casks.Brewfile) owns GUI apps and fonts. [`install/macos/common/nanobrew-formulae.Brewfile`](./install/macos/common/nanobrew-formulae.Brewfile) should stay empty unless a required package has no practical mise backend.
+[`install/macos/common/nanobrew-casks.Brewfile`](./install/macos/common/nanobrew-casks.Brewfile) owns GUI apps and fonts. [`install/macos/common/nanobrew-formulae.Brewfile`](./install/macos/common/nanobrew-formulae.Brewfile) holds only packages that mise cannot install well. fish needs a stable login-shell path, ttyd has no macOS arm64 release outside Homebrew, and tailscale needs a root daemon.
 
 Do not install the same CLI in both mise and nanobrew.
 
 On macOS, mise installs GNU coreutils (`conda:coreutils`) and exposes only `timeout`, preserving the system's other utilities. It works in scripts as `timeout 30s command`; use `timeout -k 5s 30s command` to force termination if the command ignores the initial signal. Linux uses its system GNU `timeout`. The default timeout exit code is 124 (137 if the kill-after signal is needed).
 
-## Agent Configuration
+## Agent configuration
 
 Coding-agent configuration follows a shared-canonical-plus-adapters layout inspired by [shunk031/dotfiles](https://github.com/shunk031/dotfiles):
 
 - [`target/home/.agents`](./target/home/.agents) contains the shared instructions (`AGENTS.md`) and trait seeds. Skills are not vendored here; see [Agent skills](#agent-skills).
 - Antigravity CLI (`agy`) and OpenCode (`opencode`) are mise tools. Their global `AGENTS.md` files at `~/.gemini/AGENTS.md` and `~/.config/opencode/AGENTS.md` link to the shared instructions.
-- [`target/home/.claude`](./target/home/.claude) supplies the selected fields for Claude Code’s global `settings.json`, plus `CLAUDE.md` (which imports `~/.agents/AGENTS.md`), and hooks. Claude's `~/.claude/skills` remains a real, host-owned directory because plugins and local tools install their own skills there; the composed skills are added beside those entries without replacing them. The plugins that `settings.json` enables are made reproducible by [`install/common/agents.sh`](./install/common/agents.sh), which reads [`scripts/dotfiles/agent-plugins.json`](./scripts/dotfiles/agent-plugins.json) and registers each marketplace and installs each plugin. It runs during staged setup and on `just update plugins`, and skips gracefully when the `claude` CLI is not installed yet.
+- [`target/home/.claude`](./target/home/.claude) supplies the selected fields for Claude Code's global `settings.json`, plus `CLAUDE.md` (which imports `~/.agents/AGENTS.md`), and hooks. Claude's `~/.claude/skills` remains a real, host-owned directory because plugins and local tools install their own skills there; the composed skills are added beside those entries without replacing them. The plugins that `settings.json` enables are made reproducible by [`install/common/agents.sh`](./install/common/agents.sh), which reads [`scripts/dotfiles/agent-plugins.json`](./scripts/dotfiles/agent-plugins.json) and registers each marketplace and installs each plugin. It runs during staged setup and on `just update plugins`, and skips gracefully when the `claude` CLI is not installed yet.
 - [`target/home/.codex`](./target/home/.codex) supplies the initial `~/.codex/config.toml`, reconciles managed MCP servers on later applies, and deploys `AGENTS.md` (which defers to `~/.agents/AGENTS.md`). The Codex CLI itself is provisioned via mise (`npm:@openai/codex`). Codex scans `~/.agents/skills/` natively (its own `~/.codex/skills/` location is deprecated upstream). Codex plugins declared in [`scripts/dotfiles/agent-plugins.json`](./scripts/dotfiles/agent-plugins.json) are also converged by `install/common/agents.sh`.
-- [`target/home/.pi`](./target/home/.pi) supplies Pi’s managed package sources and a first-party `subagent` extension (`~/.pi/agent/extensions/subagent`) whose agents are the markdown files in `~/.pi/agent/agents`; mise installs the standalone pi release (`github:earendil-works/pi`), which includes its runtime and works independently of project Node versions. Pi auto-discovers `~/.agents/skills`.
+- [`target/home/.pi`](./target/home/.pi) supplies Pi's managed package sources and a first-party `subagent` extension (`~/.pi/agent/extensions/subagent`) whose agents are the markdown files in `~/.pi/agent/agents`; mise installs the standalone pi release (`github:earendil-works/pi`), which includes its runtime and works independently of project Node versions. Pi auto-discovers `~/.agents/skills`.
 
 ### Work contexts
 
@@ -586,7 +549,7 @@ skills = ["acme-pr"]                         # optional extra niche skills, as p
 worktrees = ".worktrees"                     # optional worktree root, inside root or absolute
 ```
 
-[`scripts/dotfiles/contexts.py`](./scripts/dotfiles/contexts.py) applies the file. For each context it writes `<root>/.config/mise/conf.d/dotfiles-context.toml`, which sets `CLAUDE_CONFIG_DIR=~/.claude-acme`, `CODEX_HOME=~/.codex-acme` and `DOTFILES_CONTEXT=acme`, and marks it trusted in mise. A mise-activated shell in the root or any folder below it, nested repositories included, starts `claude` and `codex` with that context's homes. It also writes `~/.config/git/contexts.gitconfig`, which the tracked Git config includes after `config.local`, so the context's identity wins inside its root. Each `git_config` file gets its own `includeIf`. List every file a context needs, such as a generated signing file, rather than including one from another: git-twig creates worktrees with stock Git, without copy-on-write, in every repository while any conditional include nests another include. Every generated file starts with a header, and removing a context deletes only the files that still carry it. The agent homes stay, with their logins and history.
+[`scripts/dotfiles/contexts.py`](./scripts/dotfiles/contexts.py) applies the file. For each context it writes `<root>/.config/mise/conf.d/dotfiles-context.toml`, which sets `CLAUDE_CONFIG_DIR=~/.claude-acme`, `CODEX_HOME=~/.codex-acme` and `DOTFILES_CONTEXT=acme`, and marks it trusted in mise. A mise-activated shell in the root or any folder below it, nested repositories included, starts `claude` and `codex` with that context's homes. It also writes `~/.config/git/contexts.gitconfig`, which the tracked Git config includes after `config.local`, so the context's identity wins inside its root. Each `git_config` file gets its own `includeIf`. List every file a context needs, such as a generated signing file, rather than including one from another. git-twig creates worktrees with stock Git, without copy-on-write, in every repository while any conditional include nests another include. Every generated file starts with a header, and removing a context deletes only the files that still carry it. The agent homes stay, with their logins and history.
 
 [`claude-skill-links.sh`](./scripts/dotfiles/claude-skill-links.sh) composes each context's Claude Code home from essentials, the context's bundles and its `skills`, and links its `CLAUDE.md`. Codex always reads the shared `~/.agents/skills`, so that view holds every context's skills, and each Codex home's `config.toml` disables the ones its context did not select. Pi and OpenCode read the shared view as is, so they see every context's skills.
 
@@ -603,7 +566,7 @@ The context comes from the shell's environment. Apps launched outside a mise-act
 
 ### Worktrees
 
-[`git wt`](./target/home/.local/bin/git-wt) creates and removes worktrees with [git-twig](https://github.com/leostera/git-twig), which clones the checked-out files copy-on-write on APFS and reflink filesystems. A worktree goes to `<worktree root>/<repo>/<branch>`, where `<repo>` is the folder name of the main checkout and each `/` in the branch becomes `-`. The worktree root belongs to the context that owns the main checkout: `<root>/.worktrees` for a work context, unless its `worktrees` key says otherwise, and `~/.worktrees` for everything else. `just context` creates the roots, and `just context worktree-root PATH` prints one.
+Create every worktree with `git wt new <branch> [<base>]` and remove it with `git wt rm <path>`. [`git wt`](./target/home/.local/bin/git-wt) does both with [git-twig](https://github.com/leostera/git-twig), which clones the checked-out files copy-on-write on APFS and reflink filesystems. A worktree goes to `<worktree root>/<repo>/<branch>`, where `<repo>` is the folder name of the main checkout and each `/` in the branch becomes `-`. The worktree root belongs to the context that owns the main checkout. A work context uses `<root>/.worktrees` unless its `worktrees` key says otherwise, and everything else uses `~/.worktrees`. `just context` creates the roots, and `just context worktree-root PATH` prints one.
 
 | Task | Command |
 | --- | --- |
@@ -616,7 +579,7 @@ The base defaults to origin's default branch, else `HEAD`, and the new branch tr
 
 The tracked Claude `settings.json` registers `WorktreeCreate` and `WorktreeRemove` hooks that run `git wt claude-hook`, and the agent reconciler merges them into every context's Claude home. `claude --worktree`, agents with worktree isolation and background sessions then get a `worktree-<name>` branch in the layout instead of `.claude/worktrees`. The remove hook keeps a worktree that has uncommitted changes or commits on no remote branch, and never deletes the branch. Claude Code does not copy `.worktreeinclude` files into hook-created worktrees.
 
-The shared instructions tell every agent to use `git wt` rather than `git worktree add`, including when a skill or plugin describes its own worktree steps. That covers the Codex CLI and Pi, which have no worktree command of their own. The Codex desktop app creates its worktrees under `$CODEX_HOME/worktrees` and has no hook for it. Choose its location in the app under Settings > Worktrees > Worktree root; that is one global root, not one per context.
+The shared instructions in [`~/.agents/AGENTS.md`](./target/home/.agents/AGENTS.md) tell every agent to use `git wt` rather than `git worktree add`, including when a skill or plugin describes its own worktree steps. That covers the Codex CLI and Pi, which have no worktree command of their own. The Codex desktop app creates its worktrees under `$CODEX_HOME/worktrees` and has no hook for it. Choose its location in the app under Settings > Worktrees > Worktree root. That is one global root, not one per context, so `git wt` does not manage those worktrees.
 
 git-twig falls back to stock Git, without copy-on-write, for Git configuration it cannot reproduce. `TWIG_TRACE=1 git wt new <branch>` prints the reason. `just git-wt-check` exercises the layout, the hooks and `adopt` in temporary homes and, on macOS, requires a native clone.
 
@@ -631,7 +594,7 @@ Every skill comes from two repositories, pinned as submodules:
 
 Five general-purpose routers are globally available (`build`, `review`, `write`, `think`, and `ml`). Each router loads an atomic skill for the task. `skill-corpus` and its maintenance routes live in the skills checkout. Tool-specific niche skills appear when their CLI is on `PATH` or a selected bundle asks for them in the [niche catalog](./scripts/dotfiles/agent-skills.json). Dotfiles excludes AWS skills and keeps the AWS CLI in the system-engineering bundle. Loaders such as `pstack`, `bro`, `potetomode`, and `lean4` stay explicit-only. `pstack`, `bro`, and `potetomode` belong to `essentials`, so every profile and work context has them; `lean4` and `proof-skills` belong to the system-engineering bundle.
 
-[`scripts/dotfiles/claude-skill-links.sh`](./scripts/dotfiles/claude-skill-links.sh) invokes the corpus composer with the dotfiles selection once per view. The Codex view goes to `~/.agents/skills`, which Codex, Pi, and OpenCode read. The Claude Code view goes to `~/.claude/skills`, and to `~/.claude-<name>/skills` for each [work context](#work-contexts). Compose writes copies with each harness's hide flags and addenda applied, records what it wrote in `.skills-compose.json`, and replaces only directories it created. It stops if a host-owned skill has the same name as a corpus skill. The first apply checks out `vendor/skills` if it is missing and removes the per-skill links that the earlier linker created.
+[`scripts/dotfiles/claude-skill-links.sh`](./scripts/dotfiles/claude-skill-links.sh) invokes the corpus composer with the dotfiles selection once per view. The Codex view goes to `~/.agents/skills`, which Codex, Pi, and OpenCode read. The Claude Code view goes to `~/.claude/skills`, and to `~/.claude-<name>/skills` for each [work context](#work-contexts). The [coding agents](#coding-agents) tables list every view and merged settings file. Compose writes copies with each harness's hide flags and addenda applied, records what it wrote in `.skills-compose.json`, and replaces only directories it created. It stops if a host-owned skill has the same name as a corpus skill. The first apply checks out `vendor/skills` if it is missing and removes the per-skill links that the earlier linker created.
 
 | Task | Command |
 | --- | --- |
@@ -652,7 +615,7 @@ The shared trait seeds at `~/.agents/trait-seeds` still inform agents; the [`tra
 | pi | `/bro` or `/skill:bro` | `/potetomode <task>` or `/skill:potetomode <task>` |
 | Codex | `$bro` | `$potetomode <task>` |
 
-Codex also lists both shortcuts in `/skills`. Pi's bare slash commands are prompt templates managed individually under `~/.pi/agent/prompts`. Only the three small loaders are discoverable at startup; the 57 upstream skills and their instructions stay outside discovery until requested. All loaders remain explicit-only. The complete collection is downloaded at a pinned revision on first use and cached with its bundled dependencies. Later uses work offline.
+Codex also lists both shortcuts in `/skills`. Pi's bare slash commands are prompt templates managed individually under `~/.pi/agent/prompts`. Only the three small loaders are discoverable at startup. The upstream skills and their instructions stay outside discovery until requested. All loaders remain explicit-only. The complete collection is downloaded at a pinned revision on first use and cached with its bundled dependencies. Later uses work offline.
 
 The managed `pstack-skill` command can also launch a fresh agent session or print a prompt for an existing chat:
 
@@ -671,11 +634,74 @@ Only curated configuration is tracked. Runtime state in `~/.claude` (sessions, h
 
 Per-idea reference corpora (pinned shallow clones of upstream repositories, blog-post snapshots, and agent-written digests) live under `~/.jk/ideas/<name>` and are managed by the `jk` CLI (the `jk-cli` skill is currently excluded from the composed views). Projects opt in through an `AGENTS.local.md` at the repository root (hidden by the global gitignore and read by every harness via the shared `AGENTS.md`), so reference material never appears in a project's git history. `~/.jk` is machine state owned by the `jk` CLI and is not managed by these dotfiles.
 
-macOS user preferences live in [`install/macos/common/defaults.sh`](./install/macos/common/defaults.sh) and are applied through the staged setup task `install:macos:defaults`. The script handles repeatable user-level defaults by default, including a Dock that shows only running applications; clearing saved Dock pins and sudo-backed power/login settings are explicit opt-ins. Per-device machine identity is set once by [`setup.sh`](./setup.sh), defaulting to `Alberto's MacBook Pro`.
+## Always-on background services
 
-## API Keys and Environment Variables
+A few tools need a long-lived process that survives logout and reboot. On macOS, the repository uses launchd. On Linux, it uses systemd user services with lingering. Each service definition is tracked, and the same `just` command manages it on both platforms.
 
-I keep API keys and tokens in Keyshroud’s encrypted vault. Mise installs the CLI. I use `keyshroud env` to see which variable names are available, then give each trusted command only the keys it needs. See the [Keyshroud documentation](https://github.com/dinhkarate/keyshroud).
+| Service | Kind | Started at setup by | Manage | Bound to |
+| --- | --- | --- | --- | --- |
+| **tailscaled** | system LaunchDaemon (root) | `install:macos:tailscale` | `just tailscale` | tailnet |
+| **Rust cache maintenance** | scheduled user job | `install:common:rust-cache` | `just rust-cache` | managed mbx cache |
+
+- **tailscaled** is a root system daemon installed by Homebrew (`tailscaled install-system-daemon`); it needs sudo once and is not a mise tool. See [Remote access](#remote-access-tailscale-and-screen-sharing).
+- **Rust cache maintenance** uses Mr Boxington (`mbx`) to share compilations and manage workspace `target` symlinks. It collects inactive build data by age, storage budget, and free disk space. A daily native trigger also runs `mbx gc` between builds. Inspect usage with `mise exec -- mbx cache stats` and policy with `mise exec -- mbx settings ls`; preview collection before changing budgets. Never delete a managed `target` directly or run `cargo clean`; use `mbx clean` for one workspace. macOS uses [`com.jkomyno.rust-cache-maintenance.plist`](./target/home/Library/LaunchAgents/com.jkomyno.rust-cache-maintenance.plist); Linux uses [`rust-cache-maintenance.timer`](./target/home/.config/systemd/user/rust-cache-maintenance.timer).
+
+  ```sh
+  just rust-cache --dry-run   # preview eligible Cargo targets
+  just rust-cache --run       # clean eligible targets now
+  just rust-cache --status    # report scheduler state
+  just rust-cache --remove    # disable scheduled cleanup
+  ```
+
+On macOS, the template-mode plists use `RunAtLoad`; daemon jobs also use `KeepAlive`. They require an active desktop login before they can be bootstrapped from SSH. On Linux, daemon units use `Restart=on-failure`, while scheduled work uses a persistent user timer. Setup enables systemd lingering so both survive logout. If lingering can't be enabled automatically, setup prints the exact `sudo loginctl enable-linger <name>` command. Containers and minimal hosts without a user systemd manager still receive packages, tools, and dotfiles, but service setup warns and skips.
+
+Inspect Linux logs with:
+
+```sh
+journalctl --user -u rust-cache-maintenance.service
+```
+
+On macOS, logs remain under `~/Library/Logs/`.
+
+## Remote machines: Touch ID SSH and passwordless sudo
+
+Two optional conveniences for driving another Mac (for example over `ssh`):
+
+- **Touch ID for SSH.** [Secretive](https://github.com/maxgoedjen/secretive) stores an SSH key in the Secure Enclave and gates every use behind Touch ID. Only the `secretive` cask is tracked; the per-host wiring lives in the unmanaged `~/.ssh/config.local` (a global `IdentityAgent` would hijack every host), so a fresh machine is unaffected until you opt a host in. [`docs/touchid-ssh.md`](./docs/touchid-ssh.md) walks through the setup.
+- **Passwordless sudo.** To stop `sudo` prompting on a machine you administer often, [`install/macos/common/sudoers-nopasswd.sh`](./install/macos/common/sudoers-nopasswd.sh) installs a `visudo`-validated `/etc/sudoers.d` drop-in:
+
+  ```sh
+  just nopasswd-sudo            # enable for the current user (needs your password once)
+  just nopasswd-sudo --check    # report whether it is active
+  just nopasswd-sudo --remove   # undo
+  ```
+
+  This is a deliberate security trade-off. Anyone with a shell as your user then has root without a password, so it is strictly opt-in. It stays a no-op inside staged setup unless `DOTFILES_ENABLE_NOPASSWD_SUDO=1` is set. macOS Touch ID (`pam_tid`) cannot authorize `sudo` inside an SSH session, so passwordless sudo, not Touch ID, is the way to silence remote sudo prompts.
+
+## Remote access: Tailscale and Screen Sharing
+
+Two layers reach a Mac you drive remotely. Tailscale gives private connectivity, and Screen Sharing runs over the tailnet, so nothing is exposed publicly.
+
+- **Tailscale (headless daemon).** The `tailscale` Homebrew formula ships `tailscale` and `tailscaled`; it lives in [`nanobrew-formulae.Brewfile`](./install/macos/common/nanobrew-formulae.Brewfile) rather than mise because it needs a root LaunchDaemon, not just a versioned CLI. Staged setup runs [`install/macos/common/tailscale.sh`](./install/macos/common/tailscale.sh), which installs the `tailscaled` system daemon (`install-system-daemon`, needs sudo once) and then guides joining your tailnet. Authentication is interactive by design (browser SSO), so, like `just auth`, it is a manual step. Run `tailscale up`, or set `TAILSCALE_AUTHKEY` to join non-interactively. Re-run any time with `just tailscale`; skip in setup with `DOTFILES_SKIP_TAILSCALE=1`.
+
+  ```sh
+  just tailscale        # (re)install the daemon and guide `tailscale up`
+  tailscale up          # join the tailnet (opens a browser login URL)
+  ```
+
+- **Screen Sharing (native mac-to-mac VNC, opt-in).** [`install/macos/common/screen-sharing.sh`](./install/macos/common/screen-sharing.sh) uses Apple's `kickstart` to activate the Remote Management agent (which serves Screen Sharing) and grant access to all local users, so another Mac connects over `vnc://` and signs in with this machine's account password. It is Apple-to-Apple only. Legacy plaintext VNC stays disabled. `kickstart` (not a bare `launchctl` load) is required so access is actually configured; enable deactivates and then activates the agent, which is the headless form of Apple's "disable and re-enable" recovery. Because remote screen access widens the attack surface, it is strictly opt-in and never runs during staged setup.
+
+  ```sh
+  just screen-sharing            # enable (needs sudo once)
+  just screen-sharing --check    # report whether it is enabled
+  just screen-sharing --remove   # disable
+  ```
+
+  Then, from another Mac, choose Finder > Go > Connect to Server, enter `vnc://<tailscale-ip>`, and log in. On macOS 14 and newer, the Screen Recording and Control entitlement is TCC-gated and cannot be granted from the CLI. If a client connects but the screen is black or refused, turn Screen Sharing on once in System Settings > General > Sharing on the target Mac. That one grant needs the GUI or MDM. The script handles everything else.
+
+## API keys and environment variables
+
+I keep API keys and tokens in Keyshroud's encrypted vault. Mise installs the CLI. I use `keyshroud env` to see which variable names are available, then give each trusted command only the keys it needs. See the [Keyshroud documentation](https://github.com/dinhkarate/keyshroud).
 
 ```sh
 keyshroud env
@@ -696,22 +722,22 @@ Projects that use mise's `age` support for encrypted `mise.toml` values still ha
 
 ## Shortcuts
 
-Every keybinding and shell shortcut this repo configures — tmux, Neovim/LazyVim, Ghostty, and zsh/fish — is catalogued in [`docs/shortcuts.md`](./docs/shortcuts.md).
+[`docs/shortcuts.md`](./docs/shortcuts.md) lists every keybinding and shell shortcut this repo configures for tmux, Neovim/LazyVim, Ghostty, and zsh/fish.
 
-## Changing These Dotfiles
+## Changing these dotfiles
 
 Most changes touch three things: the tracked source, the ownership manifest, and
-the check that proves the manifest still works. Keep those in the same change.
+the check that proves the manifest still works. Keep those in the same change, and run `just readme` so the generated tables follow. `just doctor` fails while a table is stale.
 
-- **Managed dotfiles:** edit files under [`target/home`](./target/home), then add or update the matching `[dotfiles]` entry in [`mise.toml`](./mise.toml), [`mise.macos.toml`](./mise.macos.toml), or [`mise.linux.toml`](./mise.linux.toml). Use `mise.df-<bundle>.toml` and `mise.df-<bundle>-<os>.toml` for optional targets. For copy or template targets, update [`scripts/dotfiles/mise-dotfiles-check.sh`](./scripts/dotfiles/mise-dotfiles-check.sh) when the rendered content matters. Verify with `just dotfiles-check`; use `just diff` to preview the current `$HOME`.
-- **Setup steps:** put first-run machine logic in [`install/`](./install), add a thin wrapper under [`tasks/`](./tasks), and wire the order in [`scripts/dotfiles/mise-setup-staged.sh`](./scripts/dotfiles/mise-setup-staged.sh). Inspect it with `just setup-plan`. Document new prerequisites or options, then verify with `just tasks-check` and `just setup-smoke`.
-- **Tools and apps:** put portable language runtimes and CLI tools in [`target/home/.config/mise/config.toml`](./target/home/.config/mise/config.toml). Use its bundle fragments for declarations. Put Linux-only tools in the platform config or its includes in [`config.linux.toml`](./target/home/.config/mise/config.linux.toml). Put macOS GUI apps and fonts in [`install/macos/common/nanobrew-casks.Brewfile`](./install/macos/common/nanobrew-casks.Brewfile). Use [`install/macos/common/nanobrew-formulae.Brewfile`](./install/macos/common/nanobrew-formulae.Brewfile) only when mise has no practical backend. Verify ownership with `just packages`; use `just versions` or `just versions-update` for lockfiles.
-- **Agent configuration:** put shared instructions under [`target/home/.agents`](./target/home/.agents) and skills in jkomyno/skills (or skills-private), then move the `vendor/` submodule pointer. Declare Claude and Codex plugin installation in [`scripts/dotfiles/agent-plugins.json`](./scripts/dotfiles/agent-plugins.json), and keep Claude's enabled plugin IDs in [`target/home/.claude/settings.json`](./target/home/.claude/settings.json) synchronized. Verify with `just dotfiles-check`, `just update-check plugins`, and JSON validation for edited JSON files.
-- **Bootstrap and machine state:** treat [`setup.sh`](./setup.sh), [`install/common/mise.sh`](./install/common/mise.sh), and [`install/macos/common/defaults.sh`](./install/macos/common/defaults.sh) as real machine mutators. Start with non-mutating proof: `just setup-plan`, `just setup-smoke`, `just git-signing-check`, and `bash -n` for changed shell scripts. Use a separate macOS account or VM for a full first-run bootstrap.
+- **Managed dotfiles.** Edit files under [`target/home`](./target/home), then add or update the matching `[dotfiles]` entry in [`mise.toml`](./mise.toml), [`mise.macos.toml`](./mise.macos.toml), or [`mise.linux.toml`](./mise.linux.toml). Use `mise.df-<bundle>.toml` and `mise.df-<bundle>-<os>.toml` for optional targets. For copy or template targets, update [`scripts/dotfiles/mise-dotfiles-check.sh`](./scripts/dotfiles/mise-dotfiles-check.sh) when the rendered content matters. Verify with `just dotfiles-check`, and use `just diff` to preview the current `$HOME`.
+- **Setup steps.** Put first-run machine logic in [`install/`](./install), add a thin wrapper under [`tasks/`](./tasks), and wire the order in [`scripts/dotfiles/mise-setup-staged.sh`](./scripts/dotfiles/mise-setup-staged.sh). Inspect it with `just setup-plan`. Document new prerequisites or options, then verify with `just tasks-check` and `just setup-smoke`.
+- **Tools and apps.** Put portable language runtimes and CLI tools in [`target/home/.config/mise/config.toml`](./target/home/.config/mise/config.toml). Use its bundle fragments for declarations. Put Linux-only tools in the platform config or its includes in [`config.linux.toml`](./target/home/.config/mise/config.linux.toml). Put macOS GUI apps and fonts in [`install/macos/common/nanobrew-casks.Brewfile`](./install/macos/common/nanobrew-casks.Brewfile). Use [`install/macos/common/nanobrew-formulae.Brewfile`](./install/macos/common/nanobrew-formulae.Brewfile) only when mise has no practical backend. Verify ownership with `just packages`, and use `just versions` or `just versions-update` for lockfiles.
+- **Agent configuration.** Put shared instructions under [`target/home/.agents`](./target/home/.agents) and skills in jkomyno/skills (or skills-private), then move the `vendor/` submodule pointer. Declare Claude and Codex plugin installation in [`scripts/dotfiles/agent-plugins.json`](./scripts/dotfiles/agent-plugins.json), and keep Claude's enabled plugin IDs in [`target/home/.claude/settings.json`](./target/home/.claude/settings.json) synchronized. Verify with `just dotfiles-check`, `just update-check plugins`, and JSON validation for edited JSON files.
+- **Bootstrap and machine state.** Treat [`setup.sh`](./setup.sh), [`install/common/mise.sh`](./install/common/mise.sh), and [`install/macos/common/defaults.sh`](./install/macos/common/defaults.sh) as real machine mutators. Start with non-mutating proof: `just setup-plan`, `just setup-smoke`, `just git-signing-check`, and `bash -n` for changed shell scripts. Use a separate macOS account or VM for a full first-run bootstrap.
 
 Before committing, run `git diff --check` and `git status --short`. For
 provisioning changes, run `just doctor` when the local machine has the required
-tools. Stage only the intended files; this repo often has unrelated local tool
+tools. Stage only the intended files. This repo often has unrelated local tool
 or lockfile drift.
 
 CI also runs the package and dotfile setup stages in fresh Debian 12 and Ubuntu
@@ -815,8 +841,9 @@ One command updates every managed layer, or just one component. `just update-che
 
 Like every recipe, the updater is backed by a plain script so a machine without
 `just` can run it directly: `bash scripts/dotfiles/update.sh [--check] [component ...]`.
-The default `all` run pulls the checkout first, updates tools and apps, moves the
-skills submodules, then applies dotfiles and restores agent plugins. The `self`
+The default `all` run pulls the checkout and its pinned skills submodules first,
+updates tools and apps, then applies dotfiles and work contexts and restores agent
+plugins. Only `just update skills` moves the submodules to their upstream `main`. The `self`
 component runs only the pull, apply, and agent-adapter steps. Mise refuses to
 overwrite existing whole-file targets without `--force`. The one exception is
 the default `config.fish` that fish writes on its first run, which the apply
@@ -835,9 +862,9 @@ so these commands work directly. If mise ever reports the config is not trusted
 (for example on a machine provisioned before this was added), run `mise trust`
 once from the checkout.
 
-## Testing Changes Safely
+## Testing changes safely
 
-Use the dotfiles checks for managed-file work; they apply only to temporary homes:
+Use the dotfiles checks for managed-file work. They apply only to temporary homes:
 
 ```sh
 just dotfiles-check
@@ -859,8 +886,8 @@ First-party content is released under the [MIT License](./LICENSE). Third-party
 material vendored here remains under its upstream license; see
 [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md). Agent skills, including adapted
 third-party ones, live in the `vendor/skills` submodule and carry their own attribution.
-These are personal dotfiles shared as a reference: they encode one person's
+These are personal dotfiles shared as a reference. They encode one person's
 preferences and machine identity, and are not affiliated with any tool they
 configure. Read what a script does before running it,
-and adapt rather than adopt wholesale: the bootstrap one-liner runs remote code and
+and adapt rather than adopt wholesale. The bootstrap one-liner runs remote code, and
 `setup.sh` changes system settings.
