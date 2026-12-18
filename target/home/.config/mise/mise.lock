@@ -2340,6 +2340,29 @@ checksum_source = "mise-versions"
 url = "https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-darwin_aarch64.tar.zst"
 url_api = "https://api.github.com/repos/leanprover/lean4/releases/assets/755416456"
 
+[[tools."github:leostera/git-twig"]]
+version = "0.9.0"
+backend = "github:leostera/git-twig"
+specifiers = ["latest"]
+
+[tools."github:leostera/git-twig"."platforms.linux-arm64"]
+checksum = "sha256:0ed537bd996b04e0c8c96c20946d5b81c50886cf056b41a2789d5ce3229e487b"
+checksum_source = "mise-versions"
+url = "https://github.com/leostera/git-twig/releases/download/v0.9.0/git-twig-v0.9.0-aarch64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/leostera/git-twig/releases/assets/857248620"
+
+[tools."github:leostera/git-twig"."platforms.linux-x64"]
+checksum = "sha256:261e7d97e26ecdf04cb34cfb2d1de0f7442cb2791a9fbba1b2a82453b77025fa"
+checksum_source = "mise-versions"
+url = "https://github.com/leostera/git-twig/releases/download/v0.9.0/git-twig-v0.9.0-x86_64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/leostera/git-twig/releases/assets/857248686"
+
+[tools."github:leostera/git-twig"."platforms.macos-arm64"]
+checksum = "sha256:0aef6cbbe3407221126dfda84d26166f9ccdf71cff9bd2a020df15ba8a465d91"
+checksum_source = "mise-versions"
+url = "https://github.com/leostera/git-twig/releases/download/v0.9.0/git-twig-v0.9.0-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/leostera/git-twig/releases/assets/857248619"
+
 [[tools."github:rtk-ai/rtk"]]
 version = "1.3.0"
 backend = "github:rtk-ai/rtk"

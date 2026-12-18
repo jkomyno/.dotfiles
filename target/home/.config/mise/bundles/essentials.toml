@@ -21,6 +21,9 @@ delta = "latest"
 git-lfs = "latest"
 # https://github.com/modem-dev/hunk - review-first terminal diff viewer
 hunk = "latest"
+# https://github.com/leostera/git-twig - copy-on-write Git worktrees, used as `git twig`;
+# target/home/.local/bin/git-wt places agent worktrees with it
+"github:leostera/git-twig" = "latest"
 # macOS lacks timeout; Linux already provides it through system coreutils.
 # Expose only timeout from GNU coreutils, preserving macOS's other utilities.
 "conda:coreutils" = { version = "latest", os = ["macos"], postinstall = 'find "$MISE_TOOL_INSTALL_PATH/.mise-bins" -mindepth 1 ! -name timeout -delete' }
