@@ -1,6 +1,4 @@
 [tools]
-# https://github.com/kitlangton/ghui - GitHub pull request TUI
-"npm:@kitlangton/ghui" = { version = "latest", trust_policy_excludes = ["@kitlangton/ghui@0.9.1"] }
 # https://github.com/agentstation/vhs - charmbracelet/vhs fork with SVG output; scripted terminal
 # demo recordings for READMEs. The registry short name `vhs` resolves to the upstream
 # charmbracelet build, so the fork is pinned through the github backend explicitly.

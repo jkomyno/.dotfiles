@@ -253,7 +253,6 @@ verify_dotfiles() {
   verify_file_matches_source ".config/gh/config.yml" "target/home/.config/gh/config.yml"
   verify_file_matches_source ".config/ccstatusline/settings.json" "target/home/.config/ccstatusline/settings.json"
   verify_symlink ".config/ghostty/config" "target/home/.config/ghostty/config"
-  verify_file_matches_source ".config/ghui/config.json" "target/home/.config/ghui/config.json"
   verify_symlink ".config/hunk/config.toml" "target/home/.config/hunk/config.toml"
   verify_absent ".cargo/config.toml"
   verify_absent ".local/bin/rustc-cache-wrapper"
@@ -271,7 +270,6 @@ verify_dotfiles() {
     verify_absent ".config/sccache/config"
     verify_symlink ".config/mise/config.linux.toml" "target/home/.config/mise/config.linux.toml"
     verify_symlink ".config/mise/mise.linux.lock" "target/home/.config/mise/mise.linux.lock"
-    verify_symlink ".config/systemd/user/paseo.service" "target/home/.config/systemd/user/paseo-mise.service"
     verify_symlink ".config/systemd/user/rust-cache-maintenance.service" "target/home/.config/systemd/user/rust-cache-maintenance.service"
     verify_symlink ".config/systemd/user/rust-cache-maintenance.timer" "target/home/.config/systemd/user/rust-cache-maintenance.timer"
     verify_absent "Library"
@@ -290,7 +288,6 @@ verify_dotfiles() {
     fi
   else
     verify_symlink ".local/bin/lidawake" "target/home/.local/bin/lidawake"
-    verify_no_template_delimiters "Library/LaunchAgents/sh.paseo.daemon.plist"
     verify_no_template_delimiters "Library/LaunchAgents/com.jkomyno.rust-cache-maintenance.plist"
     verify_absent "Library/Application Support/Mozilla.sccache/config"
     verify_file_matches_source "Library/Application Support/com.pais.handy/settings_store.json" "target/home/.handy/settings_store.json"

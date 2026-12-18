@@ -89,7 +89,7 @@ The root [`setup.sh`](./setup.sh) is intentionally small:
 4. Installs or finds the pinned standalone `mise` binary.
 5. Runs the staged mise setup order from `scripts/dotfiles/mise-setup-staged.sh`.
 
-The staged setup starts with platform prerequisites, generates an SSH key, applies the platform-specific mise dotfile profile, sets the Linux login shell, installs the complete mise toolchain, starts the paseo user service, and runs the shared Git and agent setup. In the full profile the Git setup signs in to GitHub when a terminal is attached, then sets the Git identity and uploads the SSH key. macOS then completes its existing nanobrew, Tailscale, and defaults work; the nanobrew step runs `sudo nb init` when the `/opt/nb` link that relocated bottles need is missing. Linux skips those macOS-only steps.
+The staged setup starts with platform prerequisites, generates an SSH key, applies the platform-specific mise dotfile profile, sets the Linux login shell, installs the complete mise toolchain and runs the shared Git and agent setup. In the full profile the Git setup signs in to GitHub when a terminal is attached, then sets the Git identity and uploads the SSH key. macOS then completes its existing nanobrew, Tailscale, and defaults work; the nanobrew step runs `sudo nb init` when the `/opt/nb` link that relocated bottles need is missing. Linux skips those macOS-only steps.
 
 On Linux, `apt` owns OS prerequisites such as zsh, system Python 3 for the bootstrap helpers, build libraries, SSH, and `trash-cli`. Mise owns development runtimes and portable CLI tools, including `fish`, `ffmpeg`, and `ttyd`. If you skip the Linux package step, provide its prerequisites yourself. Desktop Linux configuration, GUI application installation, Tailscale provisioning, and package managers other than Debian `apt` are outside this repository's scope.
 
@@ -119,9 +119,9 @@ Two optional conveniences for driving another Mac (for example over `ssh`):
 
   This is a deliberate security trade-off — anyone with a shell as your user then has root without a password — so it is strictly opt-in. It stays a no-op inside staged setup unless `DOTFILES_ENABLE_NOPASSWD_SUDO=1` is set. Note that macOS TouchID (`pam_tid`) cannot authorize `sudo` inside an SSH session, so passwordless sudo — not TouchID — is the way to silence remote sudo prompts.
 
-## Remote Access: Tailscale, Screen Sharing, and Paseo
+## Remote Access: Tailscale and Screen Sharing
 
-Three layers for reaching a Mac you drive remotely (the intended combination is Tailscale for private connectivity, then Screen Sharing and Paseo reachable over the tailnet — nothing is exposed publicly):
+Two layers for reaching a Mac you drive remotely (Tailscale for private connectivity, then Screen Sharing over the tailnet — nothing is exposed publicly):
 
 - **Tailscale (headless daemon).** The `tailscale` Homebrew formula ships `tailscale` and `tailscaled`; it lives in [`nanobrew-formulae.Brewfile`](./install/macos/common/nanobrew-formulae.Brewfile) rather than mise because it needs a root LaunchDaemon, not just a versioned CLI. Staged setup runs [`install/macos/common/tailscale.sh`](./install/macos/common/tailscale.sh), which installs the `tailscaled` system daemon (`install-system-daemon`, needs sudo once) and then guides joining your tailnet. Authentication is interactive by design (browser SSO), so — like `just auth` — it is the one manual step: run `tailscale up` (or set `TAILSCALE_AUTHKEY` to join non-interactively). Re-run any time with `just tailscale`; skip in setup with `DOTFILES_SKIP_TAILSCALE=1`.
 
@@ -140,23 +140,6 @@ Three layers for reaching a Mac you drive remotely (the intended combination is 
 
   Then, from another Mac: Finder → Go → Connect to Server → `vnc://<tailscale-ip>` and log in. **macOS 14+ caveat:** the Screen Recording/Control entitlement is TCC-gated and cannot be granted from the CLI — if a client connects but the screen is black or refused, toggle Screen Sharing ON once in System Settings → General → Sharing on the target Mac. That one grant is GUI/MDM-only; everything else the script handles.
 
-- **Paseo (drive local agents from your phone).** [Paseo](https://paseo.sh) runs your local coding agents (Claude Code, Codex, and pi) and lets the phone or web app control them. The CLI is a mise tool (`npm:@getpaseo/cli`). The always-on daemon uses a tracked LaunchAgent on macOS and a systemd user unit on Linux. Both launch it through the explicit `mise exec npm:@getpaseo/cli` backend and bind it to `127.0.0.1:6767` by default.
-
-  ```sh
-  just paseo            # start / restart the daemon user service
-  just paseo --pair     # print the pairing QR/link for the phone app
-  just paseo --status   # show agent + daemon status and the connect URL
-  just paseo --remove   # disable the user service
-  ```
-
-  Pairing is one-time. Run `just paseo --pair`, then approve the connection. For access from another machine, forward the loopback listener over SSH:
-
-  ```sh
-  ssh -N -L 6767:127.0.0.1:6767 <host>
-  ```
-
-  Linux hosts can override the listener with an untracked `~/.config/paseo/environment` file containing `PASEO_LISTEN=<address>:6767`. Keep the loopback default unless you explicitly need a network listener.
-
 ## Always-on Background Services
 
 A few tools need a long-lived process that survives logout and reboot. On macOS, the repository uses launchd. On Linux, it uses systemd user services with lingering. Each service definition is tracked, and the same `just` command manages it on both platforms.
@@ -164,11 +147,9 @@ A few tools need a long-lived process that survives logout and reboot. On macOS,
 | Service | Kind | Started at setup by | Manage | Bound to |
 | --- | --- | --- | --- | --- |
 | **tailscaled** | system LaunchDaemon (root) | `install:macos:tailscale` | `just tailscale` | tailnet |
-| **paseo** | user LaunchAgent / systemd user unit | `install:common:paseo` | `just paseo` | `127.0.0.1:6767` |
 | **Rust cache maintenance** | scheduled user job | `install:common:rust-cache` | `just rust-cache` | managed mbx cache |
 
-- **tailscaled** is a root system daemon installed by Homebrew (`tailscaled install-system-daemon`); it needs sudo once and is not a mise tool. See [Remote Access](#remote-access-tailscale-screen-sharing-and-paseo).
-- **paseo** uses [`sh.paseo.daemon.plist`](./target/home/Library/LaunchAgents/sh.paseo.daemon.plist) on macOS and [`paseo.service`](./target/home/.config/systemd/user/paseo-mise.service) on Linux. See [Remote Access](#remote-access-tailscale-screen-sharing-and-paseo).
+- **tailscaled** is a root system daemon installed by Homebrew (`tailscaled install-system-daemon`); it needs sudo once and is not a mise tool. See [Remote Access](#remote-access-tailscale-and-screen-sharing).
 - **Rust cache maintenance** uses Mr Boxington (`mbx`) to share compilations and manage workspace `target` symlinks. It collects inactive build data by age, storage budget, and free disk space. A daily native trigger also runs `mbx gc` between builds. Inspect usage with `mise exec -- mbx cache stats` and policy with `mise exec -- mbx settings ls`; preview collection before changing budgets. Never delete a managed `target` directly or run `cargo clean`; use `mbx clean` for one workspace. macOS uses [`com.jkomyno.rust-cache-maintenance.plist`](./target/home/Library/LaunchAgents/com.jkomyno.rust-cache-maintenance.plist); Linux uses [`rust-cache-maintenance.timer`](./target/home/.config/systemd/user/rust-cache-maintenance.timer).
 
   ```sh
@@ -183,7 +164,6 @@ On macOS, the template-mode plists use `RunAtLoad`; daemon jobs also use `KeepAl
 Inspect Linux logs with:
 
 ```sh
-journalctl --user -u paseo.service
 journalctl --user -u rust-cache-maintenance.service
 ```
 
@@ -242,7 +222,7 @@ Five general-purpose routers are globally available (`build`, `review`, `write`,
 
 Edit skills in the corpus repositories, never in the composed copies under `$HOME`. Each repository has its own lint, evals, and attribution checks (`mise run check`). To bring in a third-party skill, use the corpus's `add` command, which stages it with its attribution and an overlap report. Plugin-delivered skills stay host-specific.
 
-The [`traits-review`](https://github.com/jkomyno/skills) skill checks history-derived coding preferences in the current agent session, with no separate model API. See [Traits from coding history](./docs/traits.md) for the shared seeds, subscription-based workflow, and review limits.
+The shared trait seeds at `~/.agents/trait-seeds` still inform agents; the [`traits-review`](https://github.com/jkomyno/skills) skill is currently excluded from the composed views. See [Traits from coding history](./docs/traits.md) for the seeds and review limits.
 
 [pstack](https://github.com/backnotprop/pstack) is available through a small explicit-only loader skill from the corpus: `$pstack how Explain the auth flow` in Codex, `/pstack how Explain the auth flow` in Claude Code, or `/skill:pstack how Explain the auth flow` in pi. With no skill name, it opens pstack's help skill. The `bro` and `potetomode` shortcuts load upstream `bro` and `poteto-mode` directly:
 
@@ -269,7 +249,7 @@ pstack-skill path how                              # locate the skill file
 
 Only curated configuration is tracked. Runtime state in `~/.claude` (sessions, history, caches, host-specific skills) and `~/.codex` (the `[projects.*]` trust list, `rules/`, sqlite databases) stays unmanaged. Mise only applies explicit entries from [`mise.toml`](./mise.toml) and the active platform profile. Skill directories the corpus did not compose (for example one-off installs by other tooling) are left alone. To take a previously installed skill under management, add it to jkomyno/skills (or skills-private) and remove the local copy.
 
-Per-idea reference corpora (pinned shallow clones of upstream repositories, blog-post snapshots, and agent-written digests) live under `~/.jk/ideas/<name>` and are managed by the `jk-cli` skill. Projects opt in through an `AGENTS.local.md` at the repository root (hidden by the global gitignore and read by every harness via the shared `AGENTS.md`), so reference material never appears in a project's git history. `~/.jk` is machine state owned by the `jk` CLI and is not managed by these dotfiles.
+Per-idea reference corpora (pinned shallow clones of upstream repositories, blog-post snapshots, and agent-written digests) live under `~/.jk/ideas/<name>` and are managed by the `jk` CLI (the `jk-cli` skill is currently excluded from the composed views). Projects opt in through an `AGENTS.local.md` at the repository root (hidden by the global gitignore and read by every harness via the shared `AGENTS.md`), so reference material never appears in a project's git history. `~/.jk` is machine state owned by the `jk` CLI and is not managed by these dotfiles.
 
 macOS user preferences live in [`install/macos/common/defaults.sh`](./install/macos/common/defaults.sh) and are applied through the staged setup task `install:macos:defaults`. The script handles repeatable user-level defaults by default, including a Dock that shows only running applications; clearing saved Dock pins and sudo-backed power/login settings are explicit opt-ins. Per-device machine identity is set once by [`setup.sh`](./setup.sh), defaulting to `Alberto's MacBook Pro`.
 
@@ -343,7 +323,7 @@ bash setup.sh --profile work --with go
 
 | Profile | Included bundles |
 | --- | --- |
-| `essentials` | Shell and development basics, Claude Code, Codex, Pi, Paseo, and shared coding skills |
+| `essentials` | Shell and development basics, Claude Code, Codex, Pi, and shared coding skills |
 | `work` | Essentials and web development |
 | `full` | Every bundle and the personal workstation setup |
 

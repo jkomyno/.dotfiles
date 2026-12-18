@@ -62,11 +62,9 @@ agy = "latest"
 # https://github.com/ryoppippi/ccusage - Claude Code usage/cost reporter; feeds the
 # first status line via the custom-command widget in target/home/.config/ccstatusline/settings.json
 "npm:ccusage" = "latest"
-# https://paseo.sh - run local coding agents (Claude Code, Codex, pi) from the phone/web app;
-# the always-on daemon uses a tracked LaunchAgent on macOS and user unit on Linux
-# loaded by install/common/paseo.sh, with remote access through SSH forwarding
-"npm:@getpaseo/cli" = "latest"
 # https://tryglen.com - shared team memory and transcript handoff CLI for coding agents
 "npm:@tryglen/cli" = { version = "latest", trust_policy_excludes = ["@tryglen/cli@0.37.0"] }
 # https://github.com/jqlang/jq - command-line JSON processor
 jq = "latest"
+# https://github.com/mikefarah/yq - YAML/JSON processor (jq for YAML)
+"aqua:mikefarah/yq" = "latest"

@@ -63,10 +63,6 @@ tailscale *args:
 screen-sharing *args:
     @bash install/macos/common/screen-sharing.sh {{args}}
 
-# Start or restart the paseo user service. Pair: --pair. Status: --status. Undo: --remove.
-paseo *args:
-    @bash install/common/paseo.sh {{args}}
-
 # Manage periodic Rust target cleanup. Preview: just rust-cache --dry-run. Run now: --run.
 rust-cache *args:
     @bash install/common/rust-cache.sh {{args}}

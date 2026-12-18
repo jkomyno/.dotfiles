@@ -10,10 +10,6 @@
       "source": "anthropics/claude-plugins-official"
     },
     {
-      "name": "interface-design",
-      "source": "Dammyjay93/interface-design"
-    },
-    {
       "name": "composio",
       "source": "ComposioHQ/composio-plugin-cc"
     }
@@ -22,8 +18,6 @@
     "compound-engineering@compound-engineering-plugin",
     "frontend-design@claude-plugins-official",
     "rust-analyzer-lsp@claude-plugins-official",
-    "clangd-lsp@claude-plugins-official",
-    "interface-design@interface-design",
     "composio@composio"
   ],
   "mcpServers": [
@@ -53,16 +47,9 @@
     "frontend-design@claude-plugins-official": {
       "bundle": "web"
     },
-    "interface-design@interface-design": {
-      "bundle": "web"
-    },
     "rust-analyzer-lsp@claude-plugins-official": {
       "bundle": "system-engineering",
       "command": "rust-analyzer"
-    },
-    "clangd-lsp@claude-plugins-official": {
-      "bundle": "system-engineering",
-      "command": "clangd"
     }
   }
 }

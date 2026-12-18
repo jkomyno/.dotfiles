@@ -13,7 +13,6 @@ for bundle in ${DOTFILES_BUNDLES}; do
   done
 done
 if profile_identity; then envs+=(df-identity); fi
-if profile_paseo; then envs+=("df-paseo-${os}"); fi
 if [[ "${1:-}" == envs ]]; then printf '%s\n' "${envs[@]}"; exit; fi
 profile_report
 native() {
@@ -50,9 +49,6 @@ if ! bash "${script_dir}/claude-skill-links.sh" --plan; then
   agent_conflict=true
 fi
 if [[ "${DOTFILES_PROFILE}" != full ]]; then
-  if [[ " ${envs[*]} " != *" df-paseo-${os} "* ]]; then
-    info "preserving existing Paseo unit; use DOTFILES_MIGRATE_PASEO=1 for a reviewed cutover"
-  fi
   if [[ " ${envs[*]} " != *" df-identity "* ]]; then info "preserving host SSH and Git identities"; fi
   if [[ -d "${HOME}/.pi/agent/extensions" ]]; then
     for extension in "${HOME}"/.pi/agent/extensions/*; do

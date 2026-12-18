@@ -90,7 +90,7 @@ Two plugins (loaded via zinit, deferred so they don't slow down shell startup) c
 
 ## Modern CLI replacements
 
-[`mise/config.toml`](../target/home/.config/mise/config.toml) and [`git/config`](../target/home/.config/git/config) install and wire up faster/friendlier rewrites of several standard Unix tools. Most run under their own name (`rg`, `fd`, `jq`, `hunk`, `ghui`); `ls` and `cat` are aliased over the standard-tool name itself once the replacement is installed (falling back to the real thing if it isn't); delta and mergiraf hook into git config so they run automatically without ever being typed.
+[`mise/config.toml`](../target/home/.config/mise/config.toml) and [`git/config`](../target/home/.config/git/config) install and wire up faster/friendlier rewrites of several standard Unix tools. Most run under their own name (`rg`, `fd`, `jq`, `hunk`); `ls` and `cat` are aliased over the standard-tool name itself once the replacement is installed (falling back to the real thing if it isn't); delta and mergiraf hook into git config so they run automatically without ever being typed.
 
 | Instead of | Use | Why |
 | --- | --- | --- |
@@ -103,7 +103,6 @@ Two plugins (loaded via zinit, deferred so they don't slow down shell startup) c
 | resolving conflicting merges by hand | **mergiraf** (`git/config`: `[merge "mergiraf"]`, enabled repo-wide by [`git/attributes`](../target/home/.config/git/attributes)) | Syntax-aware 3-way merges: it re-parses both sides and often resolves conflicts standard git would block on. |
 | eyeballing/parsing JSON with `sed`/`awk` | `jq` | A real query language for JSON — filtering, reshaping, and formatting without regex gymnastics. |
 | `git diff` / `git add -p` for reviewing before committing | `hunk` | A review-first TUI for staging and inspecting hunks, separate from delta (which is just the pager). |
-| plain `gh pr list` / `gh pr view` | `ghui` | A TUI over the same GitHub PR data, easier to scan than the raw CLI output. |
 
 ## Shell command shortcuts
 

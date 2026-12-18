@@ -37,7 +37,6 @@ setup_plan=(
   "task|install:common:gh|install/common/gh.sh"
   "task|install:common:claude|install/common/claude.sh"
   "task|install:common:agents|install/common/agents.sh"
-  "task|install:common:paseo|install/common/paseo.sh"
   "task|install:common:vscode-extensions|install/common/vscode-extensions.sh"
   "task|install:macos:defaults|install/macos/common/defaults.sh"
   "task|install:macos:fairy-cursor|tasks/install/macos/fairy-cursor"
@@ -46,14 +45,13 @@ setup_plan=(
 # Steps allowed to fail without aborting the staged run. These fetch things over
 # the network (the Claude Code installer, coding-agent plugins, local-LLM assets)
 # or depend on host state a fresh/headless run may lack (sudo for the tailscaled
-# daemon, or a user service manager for paseo), so a flaky download or
+# daemon), so a flaky download or
 # a missing prerequisite must not block the remaining setup (notably macOS
 # defaults, which runs after them). They can also be skipped outright via their
 # own DOTFILES_SKIP_* env vars.
 optional_steps=(
   "install:macos:sudoers-nopasswd"
   "install:macos:tailscale"
-  "install:common:paseo"
   "install:common:rust-cache"
   "install:common:claude"
   "install:common:agents"
@@ -257,7 +255,6 @@ step_selected() {
   esac
   case "${name}" in
     install:common:ssh|install:common:git|install:common:git-signing|install:common:gh) profile_identity || return 1 ;;
-    install:common:paseo) [[ "${setup_paseo}" == true ]] || return 1 ;;
     install:common:rust-cache) profile_has system-engineering || return 1 ;;
     install:macos:sudoers-nopasswd) [[ "${DOTFILES_PROFILE}" == full && "${DOTFILES_ENABLE_NOPASSWD_SUDO:-0}" == 1 ]] || return 1 ;;
     install:macos:command-line-tools|install:macos:fairy-cursor|install:linux:packages) ;;
@@ -421,8 +418,6 @@ main() {
   profile_resolve "${requested_profile}" ${extra_bundles[@]+"${extra_bundles[@]}"}
   profile_report
   export DOTFILES_STAGED_SETUP=1 MISE_LOCKED=1
-  setup_paseo=false
-  if profile_paseo; then setup_paseo=true; fi
   configure_step_filters
 
   case "${mode}" in

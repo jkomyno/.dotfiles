@@ -34,8 +34,8 @@ def check(home):
     codex = home / ".codex/config.toml"
     private = home / ".pi/agent/models.json"
     full = set(run("full", "--list").stdout.splitlines())
-    # postgres-drizzle comes from the web bundle; drizzle-kit is not expected on PATH.
-    assert {"build", "review", "write", "postgres-drizzle"} <= full, full
+    # modal-serverless-gpu comes from the machine-learning bundle; modal is not expected on PATH.
+    assert {"build", "review", "write", "modal-serverless-gpu"} <= full, full
     assert not any(name.startswith("aws-") for name in full)
     retired_skills = ["amazon-bedrock", "aws-compute", "skill-corpus", "author-skill", "ingest-skill", "retune"]
     assert "ml" in full and not (set(retired_skills) & full)
@@ -59,15 +59,17 @@ def check(home):
     run("full", "--check")
     for view in (shared, home / ".claude/skills"):
         assert all(not (view / name).exists() for name in retired_skills)
-    assert (shared / "postgres-drizzle/SKILL.md").is_file() and not (shared / "postgres-drizzle").is_symlink()
+    assert (shared / "modal-serverless-gpu/SKILL.md").is_file() and not (shared / "modal-serverless-gpu").is_symlink()
     assert (home / ".claude/skills/review/SKILL.md").is_file()
     assert "[mcp_servers.lean-lsp]" in codex.read_text()
     switch = run("essentials", "--plan").stderr
-    assert "compose ~/.agents/skills" in switch
-    assert (shared / "postgres-drizzle").is_dir()
+    # Skills now compose identically across profiles; only settings change here.
+    assert "~/.claude/settings.json" in switch
+    assert (shared / "modal-serverless-gpu").is_dir()
     run("essentials")
     run("essentials", "--check")
-    assert not (shared / "postgres-drizzle").exists() and not (home / ".claude/skills/postgres-drizzle").exists()
+    # Niche skills compose identically across profiles now; only settings change.
+    assert (shared / "modal-serverless-gpu").is_dir()
     assert (shared / "review/SKILL.md").is_file()
     assert (shared / "local/SKILL.md").read_text() == "local skill\n"
     assert project in codex.read_text() and "[mcp_servers.host]" in codex.read_text()
@@ -79,7 +81,7 @@ def check(home):
     assert settings["skillOverrides"]["rmc-find-symbol"] == "user-invocable-only"
     assert "host-hook" in json.dumps(settings["hooks"])
     assert "impeccable" not in json.dumps(settings) and "SessionStart" not in settings["hooks"]
-    assert settings["enabledPlugins"]["interface-design@interface-design"] is False  # web bundle only
+    assert settings["enabledPlugins"]["frontend-design@claude-plugins-official"] is False  # web bundle only
     assert json.loads(pi.read_text())["defaultProvider"] == "host"
     assert "npm:host-extension" in json.loads(pi.read_text())["packages"]
     assert json.loads(private.read_text())["providers"]["openrouter"]["apiKey"] == "fixture-provider"
@@ -90,11 +92,15 @@ def check(home):
     assert "customized Pi package" in run("essentials", ok=False).stderr
     assert json.loads(pi.read_text()) == settings
     write(pi, before_pi)
-    write(home / ".claude/skills/postgres-drizzle/SKILL.md", "host-owned collision\n")
+    manifest_path = home / ".claude/skills/.skills-compose.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["skills"] = [name for name in manifest["skills"] if name != "review"]
+    manifest_path.write_text(json.dumps(manifest))
+    write(home / ".claude/skills/review/SKILL.md", "host-owned collision\n")
     before = claude.read_bytes()
-    assert "postgres-drizzle" in run("full", ok=False).stderr
+    assert "review" in run("full", ok=False).stderr
     assert claude.read_bytes() == before
-    assert (home / ".claude/skills/postgres-drizzle/SKILL.md").read_text() == "host-owned collision\n"
+    assert (home / ".claude/skills/review/SKILL.md").read_text() == "host-owned collision\n"
 
 
 if __name__ == "__main__":

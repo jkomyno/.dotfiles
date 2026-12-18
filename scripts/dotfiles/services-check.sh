@@ -28,9 +28,6 @@ write_common_mocks() {
 set -eu
 printf '%s\n' "$*" >>"${MOCK_MISE_LOG:-/dev/null}"
 case " $* " in
-  *' exec npm:@getpaseo/cli -- paseo --version '*) printf 'paseo test\n' ;;
-  *' exec npm:@getpaseo/cli -- paseo daemon status '*) ;;
-  *' exec npm:@getpaseo/cli -- paseo daemon pair '*) ;;
   ' x mr-boxington -- mbx --version ') printf 'mbx test\n' ;;
   ' x mr-boxington -- mbx gc '* )
     [[ "${MOCK_CLEANER_FAIL:-0}" != "1" ]] || exit 42
@@ -192,42 +189,6 @@ check_rust_cache_installer() {
   grep -Fq -- "bootout gui/$(id -u)/${label}" "${MOCK_LAUNCHCTL_LOG}"
 }
 
-check_one_service() {
-  local script="$1"
-  local unit="$2"
-  local source="$3"
-
-  ln -s "${DOTFILES_ROOT}/${source}" "${check_home}/.config/systemd/user/${unit}"
-  printf 'inactive\n' >"${MOCK_SYSTEMCTL_STATE}"
-  : >"${MOCK_SYSTEMCTL_LOG}"
-
-  run_service "${script}" >/dev/null
-  assert_state active
-  run_service "${script}" --status >/dev/null
-  run_service "${script}" --remove >/dev/null
-  assert_state inactive
-
-  grep -Fq -- "--user enable --now ${unit}" "${MOCK_SYSTEMCTL_LOG}"
-  grep -Fq -- "--user restart ${unit}" "${MOCK_SYSTEMCTL_LOG}"
-  grep -Fq -- "--user disable --now ${unit}" "${MOCK_SYSTEMCTL_LOG}"
-}
-
-check_work_service() {
-  local unit="${check_home}/.config/systemd/user/paseo.service"
-  printf '[Unit]\nDescription=Enrolled work host\n' >"${unit}"
-  printf 'active\n' >"${MOCK_SYSTEMCTL_STATE}"
-  : >"${MOCK_SYSTEMCTL_LOG}"
-
-  MOCK_UNAME=Linux DOTFILES_SELECTION=work run_service "install/common/paseo.sh" >/dev/null
-  grep -Fxq 'Description=Enrolled work host' "${unit}"
-  assert_state active
-  if grep -Eq -- 'daemon-reload|--now|restart|disable' "${MOCK_SYSTEMCTL_LOG}"; then
-    error "work provisioning changed the enrolled Paseo service"
-    return 1
-  fi
-  rm -- "${unit}"
-}
-
 main() {
   trap cleanup EXIT
   check_home="$(mktemp -d)"
@@ -242,26 +203,15 @@ main() {
   write_systemd_mocks
   write_launchd_mocks
   check_rust_cache_installer
-  check_work_service
 
-  # paseo.sh only drives systemctl on Linux (main() branches
-  # on `uname -s`; Darwin uses launchctl/a tracked LaunchAgent instead), so the
-  # systemd mocks below have nothing to assert against on macOS runners.
+  # The remaining assertions verify systemd unit files, which are absent on macOS.
   if [[ "$(uname -s)" != "Linux" ]]; then
-    info "skipping systemd user-service checks on $(uname -s); paseo.sh uses launchctl here"
+    info "skipping systemd unit verification on $(uname -s)"
     return 0
   fi
 
-  check_one_service \
-    "install/common/paseo.sh" \
-    "paseo.service" \
-    "target/home/.config/systemd/user/paseo-mise.service"
-
-  MOCK_SYSTEMCTL_AVAILABLE=0 run_service "install/common/paseo.sh" >/dev/null 2>&1
-
   if command -v systemd-analyze >/dev/null 2>&1; then
     systemd-analyze --user verify \
-      "${DOTFILES_ROOT}/target/home/.config/systemd/user/paseo-mise.service" \
       "${DOTFILES_ROOT}/target/home/.config/systemd/user/rust-cache-maintenance.service" \
       "${DOTFILES_ROOT}/target/home/.config/systemd/user/rust-cache-maintenance.timer"
   fi

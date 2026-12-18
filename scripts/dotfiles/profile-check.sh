@@ -34,7 +34,7 @@ check_skill_adoption() (
   export XDG_STATE_HOME="${HOME}/.local/state" XDG_DATA_HOME="${HOME}/.local/share"
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
   export DOTFILES_SKILLS_OVERLAY=""
-  unset DOTFILES_SKILLS_SOURCE DOTFILES_MIGRATE_IDENTITY DOTFILES_MIGRATE_PASEO
+  unset DOTFILES_SKILLS_SOURCE DOTFILES_MIGRATE_IDENTITY
 
   git clone --quiet --local --no-recurse-submodules "${DOTFILES_ROOT}" "${checkout}"
   cp "${DOTFILES_ROOT}"/mise*.toml "${checkout}/"
@@ -96,7 +96,7 @@ RUNNER
 }
 
 check_profiles() {
-  unset DOTFILES_SELECTION DOTFILES_MIGRATE_IDENTITY DOTFILES_MIGRATE_PASEO
+  unset DOTFILES_SELECTION DOTFILES_MIGRATE_IDENTITY
   mkdir -p "${HOME}/.config/dotfiles" "${HOME}/.config/git" "${HOME}/.ssh" \
     "${HOME}/.pi/agent/extensions" "${HOME}/.config/systemd/user" "${tmp}/project"
   local file="${HOME}/.config/dotfiles/profile" selector="${DOTFILES_MISE_DIR}/dotfiles-profile.sh"
@@ -113,7 +113,7 @@ with open(sys.argv[1]) as stream:
     tools = json.load(stream)
 assert "go" in tools and "npm:pnpm" in tools and "rust" not in tools
 PYTHON
-  check_tools essentials node npm:@openai/codex npm:@getpaseo/cli github:earendil-works/pi '!npm:pnpm' '!go' '!rust'
+  check_tools essentials node npm:@openai/codex github:earendil-works/pi '!npm:pnpm' '!go' '!rust'
   check_tools work node npm:pnpm '!go' '!rust' '!pipx:huggingface_hub'
   check_tools 'work system-engineering' rust npm:pnpm '!go' '!github:agentstation/vhs'
   check_tools full rust go pipx:huggingface_hub github:agentstation/vhs
@@ -122,7 +122,6 @@ PYTHON
   printf 'Host work-vm\n  User developer\n' >"${HOME}/.ssh/config"
   printf '[user]\n  name = Work Developer\n' >"${HOME}/.config/git/config"
   printf 'host extension\n' >"${HOME}/.pi/agent/extensions/exe-dev.ts"
-  printf '[Unit]\nDescription=Existing enrollment\n' >"${HOME}/.config/systemd/user/paseo.service"
   mkdir -p "${HOME}/.agents" "${HOME}/host-instructions"
   printf 'Use the host instructions.\n' >"${HOME}/host-instructions/Shelley.md"
   ln -s ../host-instructions/Shelley.md "${HOME}/.agents/AGENTS.md"
@@ -157,15 +156,6 @@ PYTHON
   grep -Fxq '  name = Work Developer' "${HOME}/.config/git/config"
   [[ "$(readlink "${HOME}/.agents/AGENTS.md")" == ../host-instructions/Shelley.md ]]
   grep -Fxq 'host extension' "${HOME}/.pi/agent/extensions/exe-dev.ts"
-  grep -Fxq 'Description=Existing enrollment' "${HOME}/.config/systemd/user/paseo.service"
-
-  if is_linux; then
-    rm "${HOME}/.config/systemd/user/paseo.service"
-    ln -s "${DOTFILES_ROOT}/target/home/.config/systemd/user/paseo.service" "${HOME}/.config/systemd/user/paseo.service"
-    "${SCRIPT_DIR}/dotfiles.sh" envs >"${tmp}/unit-envs"
-    ! grep -Fxq df-paseo-linux "${tmp}/unit-envs" || return 1
-  fi
-
   printf '[tools]\nnode = "26"\n' >"${tmp}/project/mise.toml"
   printf '[tools]\nnode = "24"\n' >"${tmp}/project/mise.ci.toml"
   # This independent project pins Node without maintaining a project lock.

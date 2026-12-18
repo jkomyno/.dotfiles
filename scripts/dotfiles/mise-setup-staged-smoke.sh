@@ -123,7 +123,6 @@ verify_smoke_home() {
   assert_empty_file "${smoke_home}/.config/git/allowed_signers"
   if is_linux; then
     assert_exists "${smoke_home}/.config/mise/config.linux.toml"
-    assert_exists "${smoke_home}/.config/systemd/user/paseo.service"
     assert_absent "${smoke_home}/Library"
     assert_absent "${smoke_home}/.handy"
     assert_absent "${smoke_home}/.local/bin/coffee"

@@ -1,4 +1,3 @@
--- ghui opens pull requests with `DiffviewOpen <base>...<head>`.
 return {
   {
     "sindrets/diffview.nvim",

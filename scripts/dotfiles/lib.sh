@@ -103,18 +103,7 @@ require_file() {
 
 profile_identity() { [[ "${DOTFILES_PROFILE}" == full || "${DOTFILES_MIGRATE_IDENTITY:-0}" == 1 ]]; }
 
-profile_paseo() {
-  [[ "${DOTFILES_PROFILE}" == full || "${DOTFILES_MIGRATE_PASEO:-0}" == 1 ]] && return 0
-  local unit="${HOME}/.config/systemd/user/paseo.service"
-  if is_macos; then unit="${HOME}/Library/LaunchAgents/sh.paseo.daemon.plist"; fi
-  # Existing units and running services are migrated separately on work machines.
-  if is_linux && [[ -L "${unit}" && "${unit}" -ef "${DOTFILES_ROOT}/target/home/.config/systemd/user/paseo-mise.service" ]]; then return 0; fi
-  [[ ! -e "${unit}" && ! -L "${unit}" ]] || return 1
-  if is_linux && command -v systemctl >/dev/null && systemctl --user is-active --quiet paseo.service 2>/dev/null; then return 1; fi
-  return 0
-}
-
-# Install each selected Pi package before Paseo starts concurrent provider probes.
+# Install each selected Pi package for the coding-agent hosts.
 sync_selected_pi_packages() {
   local packages package failed=0
   packages="$(bash "${DOTFILES_ROOT}/scripts/dotfiles/claude-skill-links.sh" --pi-packages)" || return 1

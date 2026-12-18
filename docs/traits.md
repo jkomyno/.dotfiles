@@ -36,7 +36,7 @@ and evidence report are under `~/.cache/traits-history/`.
 
 ## Use with existing subscriptions
 
-The shared [`traits-review` skill](https://github.com/jkomyno/skills)
+The `traits-review` skill is currently excluded from the composed views; remove it from `excludedSkills` in `scripts/dotfiles/agent-skills.json` to restore it. The shared [`traits-review` skill](https://github.com/jkomyno/skills)
 checks these preferences inside the current Claude Code, Codex, or Pi session.
 It uses the model and tools already serving that session and starts no separate
 model API or reviewer process. Normal session usage still consumes the current

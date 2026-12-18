@@ -1,12 +1,10 @@
 {
   "excludedNicheClis": ["aws"],
-  "excludedSkills": ["skill-corpus", "author-skill", "ingest-skill", "retune"],
+  "excludedSkills": ["skill-corpus", "author-skill", "ingest-skill", "retune", "postgres-drizzle", "jk-cli", "wayfinder", "traits-review"],
   "essentials": [
     "composio-pr"
   ],
-  "web": [
-    "postgres-drizzle"
-  ],
+  "web": [],
   "go": [],
   "system-engineering": [
     "lean4",
@@ -18,7 +16,5 @@
   "machine-learning": [
     "modal-serverless-gpu"
   ],
-  "personal-extras": [
-    "jk-cli"
-  ]
+  "personal-extras": []
 }

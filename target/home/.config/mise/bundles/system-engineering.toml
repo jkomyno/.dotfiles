@@ -40,5 +40,4 @@ ast-grep = "latest"
 taplo = "latest"
 # https://github.com/crate-ci/typos - source-code spell checker
 typos = "latest"
-liquibase = "5.0.4"
 actionlint = "1.7.12"
