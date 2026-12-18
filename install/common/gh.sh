@@ -9,6 +9,9 @@ fi
 readonly DEFAULT_GITHUB_HOST="github.com"
 readonly DEFAULT_GH_AUTH_SCOPES="repo,read:org,gist,admin:public_key,admin:ssh_signing_key,write:packages"
 readonly DEFAULT_GH_EXTENSIONS="nektos/gh-act"
+readonly GIT_LOCAL_CONFIG="${HOME}/.config/git/config.local"
+# The terminal the sign-in talks to. Overridable so the check can run without one.
+readonly LOGIN_TTY="${DOTFILES_GH_LOGIN_TTY:-/dev/tty}"
 
 log() {
 	printf '==> %s\n' "$*" >&2
@@ -49,6 +52,49 @@ print_login_hint() {
 	log "Run: gh auth login --hostname ${DEFAULT_GITHUB_HOST} --git-protocol ssh --web --scopes \"${scopes}\""
 }
 
+# Signing in needs a person, so only try it with a terminal attached. gh prints
+# a one-time code and waits for the confirmation in the browser.
+login() {
+	local scopes="${GH_AUTH_SCOPES:-${DEFAULT_GH_AUTH_SCOPES}}"
+
+	[[ -z "${DOTFILES_SKIP_GH_LOGIN:-}" ]] || return 1
+	(: <"${LOGIN_TTY}") 2>/dev/null || return 1
+
+	log "Signing in to GitHub (set DOTFILES_SKIP_GH_LOGIN=1 to skip this)"
+	gh auth login --hostname "${DEFAULT_GITHUB_HOST}" --git-protocol ssh --web --skip-ssh-key \
+		--scopes "${scopes}" <"${LOGIN_TTY}" || return 1
+	is_authenticated
+}
+
+git_identity_has() {
+	git config --global --includes --get "user.$1" >/dev/null 2>&1
+}
+
+# The tracked Git config carries no identity and includes config.local. Fill
+# that in from the signed-in account when this machine has none of its own.
+seed_git_identity() {
+	local includes account login id
+
+	command -v git >/dev/null 2>&1 || return 0
+	includes="$(git config --global --get-all include.path 2>/dev/null || true)"
+	# shellcheck disable=SC2088  # Git stores the include path with a literal tilde.
+	[[ $'\n'"${includes}"$'\n' == *$'\n''~/.config/git/config.local'$'\n'* ]] || return 0
+	if git_identity_has name && git_identity_has email; then
+		return 0
+	fi
+
+	account="$(gh api user --jq '[.login, (.id | tostring)] | @tsv' 2>/dev/null || true)"
+	IFS=$'\t' read -r login id <<<"${account}"
+	if [[ -z "${login:-}" || -z "${id:-}" ]]; then
+		log "Could not read the GitHub account; set the Git identity in ${GIT_LOCAL_CONFIG}"
+		return 0
+	fi
+
+	git_identity_has name || git config --file "${GIT_LOCAL_CONFIG}" user.name "${login}"
+	git_identity_has email || git config --file "${GIT_LOCAL_CONFIG}" user.email "${id}+${login}@users.noreply.github.com"
+	log "Git identity set from the GitHub account ${login} in ${GIT_LOCAL_CONFIG}"
+}
+
 extension_installed() {
 	local repository="$1"
 
@@ -87,24 +133,38 @@ detect_signing_key() {
 	return 1
 }
 
-upload_signing_key() {
+# `gh ssh-key list` prints title, key, date, id, and type separated by tabs.
+# GitHub registers a key once per type, so match the type as well.
+key_registered() {
+	local key_material="$1"
+	local key_type="$2"
+
+	gh ssh-key list 2>/dev/null |
+		awk -F '\t' -v key="${key_material}" -v type="${key_type}" \
+			'index($2, key) && $5 == type { found = 1 } END { exit !found }'
+}
+
+# upload_key <authentication|signing> <title>
+upload_key() {
+	local key_type="$1"
+	local title="$2"
 	local key_path key_material
 
 	if ! key_path="$(detect_signing_key)"; then
-		log "No SSH public key found; skipping GitHub signing key upload"
+		log "No SSH public key found; skipping GitHub ${key_type} key upload"
 		return 0
 	fi
 
 	key_material="$(awk '{ print $2 }' "${key_path}")"
 
-	if gh ssh-key list 2>/dev/null | grep -Fq "${key_material}"; then
-		log "SSH key ${key_path} already registered on GitHub"
+	if key_registered "${key_material}" "${key_type}"; then
+		log "SSH key ${key_path} already registered on GitHub for ${key_type}"
 		return 0
 	fi
 
-	log "Uploading ${key_path} to GitHub as a signing key"
-	if ! gh ssh-key add "${key_path}" --type signing --title "$(hostname -s) signing key"; then
-		log "Failed to upload signing key; run: gh ssh-key add ${key_path} --type signing"
+	log "Uploading ${key_path} to GitHub for ${key_type}"
+	if ! gh ssh-key add "${key_path}" --type "${key_type}" --title "${title}"; then
+		log "Failed to upload the key; run: gh ssh-key add ${key_path} --type ${key_type}"
 	fi
 }
 
@@ -122,13 +182,15 @@ main() {
 	require_gh || return 0
 	configure_gh
 
-	if ! is_authenticated; then
+	if ! is_authenticated && ! login; then
 		print_login_hint
 		return 0
 	fi
 
 	log "GitHub CLI authenticated for ${DEFAULT_GITHUB_HOST}"
-	upload_signing_key
+	seed_git_identity
+	upload_key authentication "$(hostname -s)"
+	upload_key signing "$(hostname -s) signing key"
 	install_extensions
 }
 

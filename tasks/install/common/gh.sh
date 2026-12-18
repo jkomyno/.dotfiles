@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #MISE depends=["install:common:git", "install:common:git-signing"]
-#MISE description="Configure GitHub CLI host defaults, signing key, and extensions"
+#MISE description="Sign in to GitHub, then set the Git identity, SSH keys, and gh extensions"
 
 set -Eeuo pipefail
 

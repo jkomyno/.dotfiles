@@ -52,7 +52,7 @@ main() {
 
 	# The tracked config carries no identity, so say how to set this machine's.
 	if command -v git >/dev/null 2>&1 && ! git config --global --includes --get user.email >/dev/null 2>&1; then
-		log "Git identity is not set on this machine; commits fail until you run:"
+		log "Git identity is not set on this machine. The GitHub step sets it after sign-in; otherwise run:"
 		log "  git config --file ~/.config/git/config.local user.name \"Your Name\""
 		log "  git config --file ~/.config/git/config.local user.email \"you@example.com\""
 	fi

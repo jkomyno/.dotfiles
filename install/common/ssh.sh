@@ -49,8 +49,7 @@ main() {
 
 	log "New SSH public key:"
 	cat "${key_path}.pub" >&2
-	log "Add it to GitHub for authentication: gh ssh-key add ${key_path}.pub --title \"$(hostname -s)\""
-	log "The signing key is uploaded automatically once gh is authenticated"
+	log "The GitHub step uploads it for authentication and signing once gh is signed in"
 }
 
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then

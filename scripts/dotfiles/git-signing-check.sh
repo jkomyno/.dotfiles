@@ -173,6 +173,92 @@ check_generated_key_comment() {
   check_home=""
 }
 
+# Stands in for gh: state and a call log live in the check home. An exported
+# function wins over any real gh that mise puts on PATH.
+gh() {
+  local state="${HOME}/gh-state"
+  local key_type key_material
+
+  printf '%s\n' "$*" >>"${HOME}/gh-calls"
+  case "$1 $2" in
+    "config set" | "extension list" | "extension install") ;;
+    "auth status") [[ -f "${state}/authenticated" ]] ;;
+    "auth login") mkdir -p "${state}" && touch "${state}/authenticated" ;;
+    "api user") printf 'octo\t42\n' ;;
+    "ssh-key list") cat "${state}/keys" 2>/dev/null || true ;;
+    "ssh-key add")
+      read -r key_type key_material _ <"$3"
+      printf 'title\t%s %s\t2026-01-01T00:00:00Z\t1\t%s\n' "${key_type}" "${key_material}" "$5" >>"${state}/keys"
+      ;;
+    *) printf 'unexpected gh command: %s\n' "$*" >&2; return 1 ;;
+  esac
+}
+
+run_gh_setup() {
+  (
+    export -f gh
+    in_check_home env "$@" bash "${DOTFILES_ROOT}/install/common/gh.sh" >/dev/null 2>&1
+  )
+}
+
+assert_gh_calls() {
+  local expected="$1"
+  local pattern="$2"
+  local actual
+
+  actual="$(grep -c -- "${pattern}" "${check_home}/gh-calls" || true)"
+  if [[ "${actual}" != "${expected}" ]]; then
+    error "expected ${expected} gh call(s) matching '${pattern}', saw ${actual}"
+    return 1
+  fi
+}
+
+check_gh_sign_in() {
+  local local_config
+
+  check_home="$(mktemp -d)"
+  local_config="${check_home}/.config/git/config.local"
+  mkdir -p "${check_home}/.config/git" "${check_home}/.ssh"
+  ln -s "${DOTFILES_ROOT}/target/home/.config/git/config" "${check_home}/.config/git/config"
+  printf 'ssh-ed25519 AAAATEST comment\n' >"${check_home}/.ssh/id_ed25519.pub"
+  : >"${check_home}/tty"
+
+  # No terminal, or an opt-out: setup neither signs in nor guesses an identity.
+  run_gh_setup DOTFILES_GH_LOGIN_TTY="${check_home}/missing-tty"
+  run_gh_setup DOTFILES_GH_LOGIN_TTY="${check_home}/tty" DOTFILES_SKIP_GH_LOGIN=1
+  assert_gh_calls 0 '^auth login'
+  assert_gh_calls 0 '^ssh-key add'
+  if [[ -e "${local_config}" ]]; then
+    error "a Git identity was written without a GitHub sign-in"
+    return 1
+  fi
+
+  # With a terminal: sign in, take the identity from the account, upload the key
+  # once for each use.
+  run_gh_setup DOTFILES_GH_LOGIN_TTY="${check_home}/tty"
+  assert_gh_calls 1 '^auth login --hostname github.com --git-protocol ssh --web --skip-ssh-key '
+  assert_gh_calls 1 '^ssh-key add .* --type authentication '
+  assert_gh_calls 1 '^ssh-key add .* --type signing '
+  if [[ "$(in_check_home git -C "${check_home}" var GIT_AUTHOR_IDENT)" != "octo <42+octo@users.noreply.github.com> "* ]]; then
+    error "the Git identity was not taken from the signed-in GitHub account"
+    return 1
+  fi
+
+  # A rerun uploads nothing again, fills in only what is missing, and keeps
+  # the part of the identity the machine already has.
+  in_check_home git config --file "${local_config}" user.name "Kept Name"
+  in_check_home git config --file "${local_config}" --unset user.email
+  run_gh_setup DOTFILES_GH_LOGIN_TTY="${check_home}/tty"
+  assert_gh_calls 1 '^auth login'
+  assert_gh_calls 2 '^ssh-key add'
+  if [[ "$(in_check_home git -C "${check_home}" var GIT_AUTHOR_IDENT)" != "Kept Name <42+octo@users.noreply.github.com> "* ]]; then
+    error "an existing Git identity was overwritten"
+    return 1
+  fi
+  rm -rf "${check_home}"
+  check_home=""
+}
+
 main() {
   trap cleanup EXIT
   check_without_key
@@ -180,6 +266,7 @@ main() {
   check_with_env_key
   check_identity_is_machine_local
   check_generated_key_comment
+  check_gh_sign_in
 }
 
 main "$@"

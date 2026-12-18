@@ -62,7 +62,9 @@ just doctor
 
 `just doctor` checks the source checkout, staged mise setup, target-shaped dotfiles entries, package ownership, the mise lock refresh path, and whether `gh`, `codex`, and `claude` are authenticated.
 
-Then sign in to the coding-agent CLIs (the one step setup cannot do for you, because these credentials are never tracked):
+Setup signs in to GitHub itself when it runs in a terminal: `gh` prints a one-time code and waits for you to confirm it in the browser. Once signed in, setup uploads this machine's SSH key for authentication and signing, and sets the Git identity from your account when the machine has none. Set `DOTFILES_SKIP_GH_LOGIN=1` to skip the sign-in.
+
+Then sign in to the remaining CLIs (these credentials are never tracked, so setup cannot do it for you):
 
 ```sh
 just auth
@@ -70,7 +72,7 @@ just auth
 
 This drives the interactive login for `gh`, `codex`, and `claude`, skipping any that are already authenticated. See [Authentication](#authentication) for details.
 
-Finally, set the Git identity for this machine. The tracked Git config carries none, and Git refuses to commit until one is set. It lives in an unmanaged file that the tracked config includes:
+The Git identity lives in an unmanaged file that the tracked Git config includes. The tracked config carries none, and Git refuses to commit until one is set. To set or change it by hand:
 
 ```sh
 git config --file ~/.config/git/config.local user.name "Your Name"
@@ -100,7 +102,7 @@ just auth          # log in to gh, codex, and claude (skips any already authenti
 just auth-check    # report status only; never launches a login flow
 ```
 
-`just auth` is idempotent — an already-authenticated tool is left untouched, and a tool not installed yet is skipped. `just doctor` reports the same status as warnings (authentication is a manual step, never a hard failure). Once `gh` is authenticated, re-running the GitHub setup step (`mise run install:common:gh`, part of staged setup) uploads your SSH signing key and installs the configured `gh` extensions.
+`just auth` is idempotent — an already-authenticated tool is left untouched, and a tool not installed yet is skipped. `just doctor` reports the same status as warnings (authentication is a manual step, never a hard failure). Once `gh` is authenticated, re-running the GitHub setup step (`mise run install:common:gh`, part of staged setup) sets the Git identity, uploads your SSH key for authentication and signing, and installs the configured `gh` extensions.
 
 ## Remote Machines: TouchID SSH and Passwordless Sudo
 
