@@ -208,11 +208,12 @@ A work context gives one folder tree its own agent skills, plugins and Git ident
 
 ```toml
 [contexts.acme]
-root = "~/work/acme"                      # required; no root may contain another or HOME
-git_config = ["~/.config/git/config-acme"]  # optional Git files included inside the root
-git_email = "me@acme.example"             # optional identity inside the root
-bundles = ["web"]                         # optional bundles whose skills and plugins acme gets
-skills = ["acme-pr"]                      # optional extra niche skills, as patterns
+root = "~/work/acme"                         # required; no root may contain another or HOME
+git_config = ["~/.config/git/config-acme"]   # optional Git files included inside the root
+git_email = "me@acme.example"                # optional identity inside the root
+bundles = ["web"]                            # optional bundles whose skills and plugins acme gets
+skills = ["acme-pr"]                         # optional extra niche skills, as patterns
+worktrees = ".worktrees"                     # optional worktree root, inside root or absolute
 ```
 
 [`scripts/dotfiles/contexts.py`](./scripts/dotfiles/contexts.py) applies the file. For each context it writes `<root>/.config/mise/conf.d/dotfiles-context.toml`, which sets `CLAUDE_CONFIG_DIR=~/.claude-acme`, `CODEX_HOME=~/.codex-acme` and `DOTFILES_CONTEXT=acme`, and marks it trusted in mise. A mise-activated shell in the root or any folder below it, nested repositories included, starts `claude` and `codex` with that context's homes. It also writes `~/.config/git/contexts.gitconfig`, which the tracked Git config includes after `config.local`, so the context's identity wins inside its root. Each `git_config` file gets its own `includeIf`. List every file a context needs, such as a generated signing file, rather than including one from another: git-twig creates worktrees with stock Git, without copy-on-write, in every repository while any conditional include nests another include. Every generated file starts with a header, and removing a context deletes only the files that still carry it. The agent homes stay, with their logins and history.
@@ -224,11 +225,30 @@ skills = ["acme-pr"]                      # optional extra niche skills, as patt
 | Add a context | `just context add acme ~/work/acme --git-email me@acme.example --bundle web` |
 | Apply contexts, then the agent views and plugins | `just context && just update self` |
 | Sign in to a new context's homes | `just auth` |
-| Show which context a folder gets | `just context which ~/work/acme/repo` |
+| Show which context, homes and worktree root a folder gets | `just context which ~/work/acme/repo` |
 | Preview without changing anything | `just context --plan` |
 | Answer the setup questions again | `just configure` |
 
 The context comes from the shell's environment. Apps launched outside a mise-activated shell, such as the Claude desktop app or an editor opened from the Dock, use the personal homes.
+
+### Worktrees
+
+[`git wt`](./target/home/.local/bin/git-wt) creates and removes worktrees with [git-twig](https://github.com/leostera/git-twig), which clones the checked-out files copy-on-write on APFS and reflink filesystems. A worktree goes to `<worktree root>/<repo>/<branch>`, where `<repo>` is the folder name of the main checkout and each `/` in the branch becomes `-`. The worktree root belongs to the context that owns the main checkout: `<root>/.worktrees` for a work context, unless its `worktrees` key says otherwise, and `~/.worktrees` for everything else. `just context` creates the roots, and `just context worktree-root PATH` prints one.
+
+| Task | Command |
+| --- | --- |
+| Create a branch and its worktree, printing only the path | `git wt new feat/x [base]` |
+| Print where a branch's worktree goes | `git wt path feat/x` |
+| Remove a worktree and keep its branch | `git wt rm ~/.worktrees/repo/feat-x` |
+| Plan moving existing worktrees into the layout, then move them | `git wt adopt`, then `git wt adopt --yes` |
+
+The base defaults to origin's default branch, else `HEAD`, and the new branch tracks no remote. `git wt new` refuses a branch or destination that already exists. It also sets the repository's `twig.worktreesDir`, so a plain `git twig new -b <branch>` lands in the same place. `git wt rm` leaves a worktree with changes in place, because it never passes `--force`. `git wt adopt` moves a repository's linked worktrees with `git twig move`, nested ones first. It skips locked and detached worktrees and the ones the Codex app and Claude Code manage (`$CODEX_HOME/worktrees`, `~/.codex*/worktrees` and `.claude/worktrees`) unless given `--include-app`. It never moves the main checkout.
+
+The tracked Claude `settings.json` registers `WorktreeCreate` and `WorktreeRemove` hooks that run `git wt claude-hook`, and the agent reconciler merges them into every context's Claude home. `claude --worktree`, agents with worktree isolation and background sessions then get a `worktree-<name>` branch in the layout instead of `.claude/worktrees`. The remove hook keeps a worktree that has uncommitted changes or commits on no remote branch, and never deletes the branch. Claude Code does not copy `.worktreeinclude` files into hook-created worktrees.
+
+The shared instructions tell every agent to use `git wt` rather than `git worktree add`, including when a skill or plugin describes its own worktree steps. That covers the Codex CLI and Pi, which have no worktree command of their own. The Codex desktop app creates its worktrees under `$CODEX_HOME/worktrees` and has no hook for it. Choose its location in the app under Settings > Worktrees > Worktree root; that is one global root, not one per context.
+
+git-twig falls back to stock Git, without copy-on-write, for Git configuration it cannot reproduce. `TWIG_TRACE=1 git wt new <branch>` prints the reason. `just git-wt-check` exercises the layout, the hooks and `adopt` in temporary homes and, on macOS, requires a native clone.
 
 ### Agent skills
 

@@ -4,12 +4,12 @@
 ~/.config/dotfiles/contexts.toml (machine-local, untracked) declares them:
 
     [contexts.acme]
-    root = "~/work/acme"                      # required
+    root = "~/work/acme"                        # required
     git_config = ["~/.config/git/config-acme"]  # optional Git includes, one or a list
-    git_email = "me@acme.example"             # optional generated identity
-    bundles = ["web"]                         # optional catalog bundles
-    skills = ["acme-pr"]                      # optional niche skill patterns
-    worktrees = ".worktrees"                  # optional; relative to root, or absolute
+    git_email = "me@acme.example"               # optional generated identity
+    bundles = ["web"]                           # optional catalog bundles
+    skills = ["acme-pr"]                        # optional niche skill patterns
+    worktrees = ".worktrees"                    # optional; relative to root, or absolute
 
 Everything outside every root belongs to the implicit "personal" context, whose
 worktrees live in ~/.worktrees.

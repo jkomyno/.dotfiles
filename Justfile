@@ -71,7 +71,7 @@ rust-cache *args:
 services-check:
     @scripts/dotfiles/services-check.sh
 
-# Apply machine-local work contexts, or: just context [which [PATH] | homes | add NAME ROOT | --plan | --check]
+# Apply machine-local work contexts, or: just context [which [PATH] | worktree-root [PATH] | homes | add NAME ROOT | --plan | --check]
 context *args:
     @cd {{quote(invocation_directory())}} && python3 -Bs {{quote(justfile_directory())}}/scripts/dotfiles/contexts.py {{args}}
 
