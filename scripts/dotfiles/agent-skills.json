@@ -1,9 +1,7 @@
 {
   "excludedNicheClis": ["aws"],
   "excludedSkills": ["skill-corpus", "author-skill", "ingest-skill", "retune", "postgres-drizzle", "jk-cli", "wayfinder", "traits-review"],
-  "essentials": [
-    "composio-pr"
-  ],
+  "essentials": [],
   "web": [],
   "go": [],
   "system-engineering": [
