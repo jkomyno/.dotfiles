@@ -36,6 +36,8 @@ The mise-managed target-shaped source tree is:
 ~/work/me/.dotfiles/target/home
 ```
 
+In a terminal, a first run with no `--profile` asks a few yes/no questions before it installs anything: whether this is your personal workstation, which optional bundles to add, and which [work contexts](#work-contexts) to create. It then prints the selection and asks before applying. CI and runs without a terminal skip the questions and use `full`.
+
 To customize the first run, use one of these commands in place of `/bin/bash -c "$dotfiles_setup"` above:
 
 ```sh
@@ -70,7 +72,7 @@ Then sign in to the remaining CLIs (these credentials are never tracked, so setu
 just auth
 ```
 
-This drives the interactive login for `gh`, `codex`, and `claude`, skipping any that are already authenticated. See [Authentication](#authentication) for details.
+This drives the interactive login for `gh`, `codex`, and `claude`, skipping any that are already authenticated. Each work context has its own Claude Code and Codex homes, so `just auth` signs in to those too; run it again after adding a context. See [Authentication](#authentication) for details.
 
 The Git identity lives in an unmanaged file that the tracked Git config includes. The tracked config carries none, and Git refuses to commit until one is set. To set or change it by hand:
 
@@ -200,6 +202,34 @@ Coding-agent configuration follows a shared-canonical-plus-adapters layout inspi
 - [`target/home/.codex`](./target/home/.codex) supplies the initial `~/.codex/config.toml`, reconciles managed MCP servers on later applies, and deploys `AGENTS.md` (which defers to `~/.agents/AGENTS.md`). The Codex CLI itself is provisioned via mise (`npm:@openai/codex`). Codex scans `~/.agents/skills/` natively (its own `~/.codex/skills/` location is deprecated upstream). Codex plugins declared in [`scripts/dotfiles/agent-plugins.json`](./scripts/dotfiles/agent-plugins.json) are also converged by `install/common/agents.sh`.
 - [`target/home/.pi`](./target/home/.pi) supplies Pi’s managed package sources and a first-party `subagent` extension (`~/.pi/agent/extensions/subagent`) whose agents are the markdown files in `~/.pi/agent/agents`; mise installs the standalone pi release (`github:earendil-works/pi`), which includes its runtime and works independently of project Node versions. Pi auto-discovers `~/.agents/skills`.
 
+### Work contexts
+
+A work context gives one folder tree its own agent skills, plugins and Git identity. Everything outside every context's folder belongs to the implicit `personal` context, which uses the machine's bundles and the usual `~/.claude` and `~/.codex`. You can have several work contexts at once. They live only in the machine-local, untracked `~/.config/dotfiles/contexts.toml`; without that file nothing changes. For example, with `acme` standing in for an employer:
+
+```toml
+[contexts.acme]
+root = "~/work/acme"                      # required; no root may contain another or HOME
+git_config = "~/.config/git/config-acme"  # optional Git file included inside the root
+git_email = "me@acme.example"             # optional identity inside the root
+bundles = ["web"]                         # optional bundles whose skills and plugins acme gets
+skills = ["acme-pr"]                      # optional extra niche skills, as patterns
+```
+
+[`scripts/dotfiles/contexts.py`](./scripts/dotfiles/contexts.py) applies the file. For each context it writes `<root>/.config/mise/conf.d/dotfiles-context.toml`, which sets `CLAUDE_CONFIG_DIR=~/.claude-acme`, `CODEX_HOME=~/.codex-acme` and `DOTFILES_CONTEXT=acme`, and marks it trusted in mise. A mise-activated shell in the root or any folder below it, nested repositories included, starts `claude` and `codex` with that context's homes. It also writes `~/.config/git/contexts.gitconfig`, which the tracked Git config includes after `config.local`, so the context's identity wins inside its root. Every generated file starts with a header, and removing a context deletes only the files that still carry it. The agent homes stay, with their logins and history.
+
+[`claude-skill-links.sh`](./scripts/dotfiles/claude-skill-links.sh) composes each context's Claude Code home from essentials, the context's bundles and its `skills`, and links its `CLAUDE.md`. Codex always reads the shared `~/.agents/skills`, so that view holds every context's skills, and each Codex home's `config.toml` disables the ones its context did not select. Pi and OpenCode read the shared view as is, so they see every context's skills.
+
+| Task | Command |
+| --- | --- |
+| Add a context | `just context add acme ~/work/acme --git-email me@acme.example --bundle web` |
+| Apply contexts, then the agent views and plugins | `just context && just update self` |
+| Sign in to a new context's homes | `just auth` |
+| Show which context a folder gets | `just context which ~/work/acme/repo` |
+| Preview without changing anything | `just context --plan` |
+| Answer the setup questions again | `just configure` |
+
+The context comes from the shell's environment. Apps launched outside a mise-activated shell, such as the Claude desktop app or an editor opened from the Dock, use the personal homes.
+
 ### Agent skills
 
 Every skill comes from two repositories, pinned as submodules:
@@ -211,7 +241,7 @@ Every skill comes from two repositories, pinned as submodules:
 
 Five general-purpose routers are globally available (`build`, `review`, `write`, `think`, and `ml`). Each router loads an atomic skill for the task. `skill-corpus` and its maintenance routes live in the skills checkout. Tool-specific niche skills appear when their CLI is on `PATH` or a selected bundle asks for them in the [niche catalog](./scripts/dotfiles/agent-skills.json). Dotfiles excludes AWS skills and keeps the AWS CLI in the system-engineering bundle. Loaders such as `pstack`, `bro`, `potetomode`, and `lean4` stay explicit-only.
 
-[`scripts/dotfiles/claude-skill-links.sh`](./scripts/dotfiles/claude-skill-links.sh) invokes the corpus composer with the dotfiles selection once per harness. The Codex view goes to `~/.agents/skills`, which Codex, Pi, and OpenCode read. The Claude Code view goes to `~/.claude/skills`. Compose writes copies with each harness's hide flags and addenda applied, records what it wrote in `.skills-compose.json`, and replaces only directories it created. It stops if a host-owned skill has the same name as a corpus skill. The first apply checks out `vendor/skills` if it is missing and removes the per-skill links that the earlier linker created.
+[`scripts/dotfiles/claude-skill-links.sh`](./scripts/dotfiles/claude-skill-links.sh) invokes the corpus composer with the dotfiles selection once per view. The Codex view goes to `~/.agents/skills`, which Codex, Pi, and OpenCode read. The Claude Code view goes to `~/.claude/skills`, and to `~/.claude-<name>/skills` for each [work context](#work-contexts). Compose writes copies with each harness's hide flags and addenda applied, records what it wrote in `.skills-compose.json`, and replaces only directories it created. It stops if a host-owned skill has the same name as a corpus skill. The first apply checks out `vendor/skills` if it is missing and removes the per-skill links that the earlier linker created.
 
 | Task | Command |
 | --- | --- |
@@ -310,11 +340,13 @@ just versions           # check third-party mise versions and lock refreshes wit
 just skills-private     # opt this machine into the private skills overlay
 just dotfiles-check     # validate the active mise dotfiles profile in a temporary HOME
 just setup-smoke        # run the safe staged setup subset in a temporary HOME
+just context            # apply machine-local work contexts (see Work contexts)
+just configure          # answer the setup questions again, then run setup
 ```
 
 ### Select a machine profile
 
-A machine with no saved selection uses `full`. On a headless work machine, preview and apply from the checkout:
+A first run in a terminal asks for the selection with yes/no questions. "Is this your personal workstation?" selects `full`. Otherwise "Install web tools?" selects `work` or `essentials`, and one question per remaining bundle adds `go`, `system-engineering` or `machine-learning`. The questions then offer to add [work contexts](#work-contexts), print the selection and the setup plan, and ask before applying. `just configure` asks them again. Setup never asks with `--profile`, `--plan` or `--check`, in CI, or without a terminal; there a machine with no saved selection uses `full`. On a headless work machine, preview and apply from the checkout:
 
 ```sh
 just setup-plan --profile work --with go
