@@ -38,36 +38,6 @@ if [ -r "$HOME/.local/bin/env" ]; then
 fi
 
 # ----------------------------------------------------------------------------
-# mise — version manager for node, python, rust, ...
-# Activated eagerly and uncached: `mise activate` embeds the live PATH in its
-# output, so caching it would freeze a stale PATH.
-# ----------------------------------------------------------------------------
-if [ -x "${HOME}/.local/bin/mise" ]; then
-  eval "$("${HOME}/.local/bin/mise" activate zsh)"
-elif command -v mise >/dev/null 2>&1; then
-  eval "$(mise activate zsh)"
-fi
-
-# ----------------------------------------------------------------------------
-# Cached evals — ONLY for commands whose output is static (prompt, hooks).
-# Regenerates when the binary changes.
-# ----------------------------------------------------------------------------
-_cached_eval() {
-  local name=$1 cmd=$2
-  local cache="$HOME/.cache/zsh/${name}.zsh"
-  local bin="${3:-$(whence -p $name)}"
-  if [[ ! -f "$cache" || "$bin" -nt "$cache" ]]; then
-    mkdir -p "$HOME/.cache/zsh"
-    eval "$cmd" >| "$cache" 2>/dev/null
-  fi
-  source "$cache"
-}
-
-command -v starship >/dev/null 2>&1 && _cached_eval starship "starship init zsh --print-full-init"
-command -v direnv >/dev/null 2>&1 && _cached_eval direnv "direnv hook zsh"
-unfunction _cached_eval
-
-# ----------------------------------------------------------------------------
 # zinit plugin manager
 # ----------------------------------------------------------------------------
 ZINIT_HOME="${XDG_DATA_HOME:-${HOME}/.local/share}/zinit/zinit.git"
@@ -91,6 +61,42 @@ else
   compinit -C -d "$_zcompdump"
 fi
 unset _zcompdump
+
+# ----------------------------------------------------------------------------
+# mise — version manager for node, python, rust, ...
+# Activated eagerly and uncached: `mise activate` embeds the live PATH in its
+# output, so caching it would freeze a stale PATH. Runs after compinit: when
+# `compdef` is missing, mise's first hook runs a second, uncached compinit.
+# ----------------------------------------------------------------------------
+if [ -x "${HOME}/.local/bin/mise" ]; then
+  eval "$("${HOME}/.local/bin/mise" activate zsh)"
+elif command -v mise >/dev/null 2>&1; then
+  eval "$(mise activate zsh)"
+fi
+
+# ----------------------------------------------------------------------------
+# Cached evals — ONLY for commands whose output is static (prompt, hooks).
+# Regenerates when the binary changes.
+# ----------------------------------------------------------------------------
+_cached_eval() {
+  local name=$1 cmd=$2
+  local cache="$HOME/.cache/zsh/${name}.zsh"
+  local bin="${3:-$(whence -p $name)}"
+  if [[ ! -f "$cache" || "$bin" -nt "$cache" ]]; then
+    mkdir -p "$HOME/.cache/zsh"
+    eval "$cmd" >| "$cache" 2>/dev/null
+  fi
+  source "$cache"
+}
+
+if command -v starship >/dev/null 2>&1; then
+  _cached_eval starship "starship init zsh --print-full-init"
+  # starship.toml has no right-side modules, so skip the second starship run
+  # that RPROMPT would cost on every prompt.
+  unset RPROMPT
+fi
+command -v direnv >/dev/null 2>&1 && _cached_eval direnv "direnv hook zsh"
+unfunction _cached_eval
 
 source "$HOME/.config/zsh/plugins.zsh"
 

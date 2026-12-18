@@ -1,6 +1,14 @@
 # Portable login-shell setup, with platform-specific additions rendered by mise.
 typeset -gU path
 
+# A login shell starts a fresh mise session. A terminal app or tmux server that
+# was launched from an activated shell hands every new tab that shell's mise
+# state and tool paths, and mise then spends a tab's startup unwinding them.
+if [[ -n ${__MISE_SESSION-} ]]; then
+  path=(${path:#${XDG_DATA_HOME:-$HOME/.local/share}/mise/*})
+  unset __MISE_DIFF __MISE_SESSION __MISE_ORIG_PATH __MISE_ZSH_PRECMD_RUN __MISE_ZSH_CHPWD_RAN MISE_SHELL
+fi
+
 # Raise the open-file soft limit, inherited by every child of this login shell.
 # GUI-launched macOS shells default to a low 256, which a leaky interactive
 # plugin or an fd-heavy command (e.g. `mise reshim`) can exhaust — at which point
