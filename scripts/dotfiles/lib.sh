@@ -50,6 +50,24 @@ have() {
   command -v "$1" >/dev/null 2>&1
 }
 
+# Record a command the user has to run themselves. Setup lists these at the end,
+# so a step that needs a person, such as a Touch ID prompt, never fails setup.
+followup() {
+  warn "left for you: $1 ($2)"
+  if [[ -n "${DOTFILES_FOLLOWUPS:-}" ]]; then printf '%s\t%s\n' "$1" "$2" >>"${DOTFILES_FOLLOWUPS}"; fi
+}
+
+followup_count() {
+  if [[ -s "${DOTFILES_FOLLOWUPS:-}" ]]; then wc -l <"${DOTFILES_FOLLOWUPS}" | tr -d ' '; else echo 0; fi
+}
+
+# setup.sh prints the same list; keep the two in step.
+followups_report() {
+  [[ -s "${DOTFILES_FOLLOWUPS:-}" ]] || return 0
+  log "Setup finished, but these steps need you. Run them in a terminal:"
+  awk -F '\t' '!seen[$0]++ { printf "    %s\n      # %s\n", $1, $2 }' "${DOTFILES_FOLLOWUPS}" >&2
+}
+
 os_name() {
   uname -s
 }

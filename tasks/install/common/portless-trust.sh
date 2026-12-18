@@ -33,15 +33,29 @@ main() {
     return 0
   fi
 
+  local reason="trust the local CA behind https://<name>.localhost dev URLs" answer
   if ! can_authorize; then
     info "Skipping portless trust: no terminal for sudo. Run 'portless trust' in a terminal."
+    followup "portless trust" "${reason}"
     return 0
   fi
 
-  if ! run_portless trust; then
-    warn "portless trust failed. Run 'portless trust' in a terminal to trust the local CA."
-    return 1
-  fi
+  # macOS asks for Touch ID or a password, and the attempt times out when
+  # nobody answers. With a terminal, wait for the person instead of failing.
+  until run_portless trust; do
+    if ! (: <>/dev/tty) 2>/dev/null; then
+      warn "portless trust failed. Run 'portless trust' in a terminal to trust the local CA."
+      followup "portless trust" "${reason}"
+      return 1
+    fi
+    printf '\a\n%s\n%s' "portless trust needs your approval in the macOS dialog (Touch ID or your password)." \
+      "Press Enter to try again, or type skip to run it yourself after setup: " >/dev/tty
+    IFS= read -r answer </dev/tty || answer=skip
+    if [[ "${answer}" == skip ]]; then
+      followup "portless trust" "${reason}"
+      return 0
+    fi
+  done
 }
 
 main "$@"

@@ -231,6 +231,12 @@ check_portless_trust_step() {
   }
   expect_output "when portless fails" "Run 'portless trust' in a terminal" "${output}"
   expect_output "when portless fails" "optional step failed: install:common:portless-trust" "${output}"
+  expect_output "when portless fails" "these steps need you" "${output}"
+  if grep -Fq -- "--only install:common:portless-trust" <<<"${output}"; then
+    printf '%s\n' "${output}" >&2
+    error "portless trust step: the failed step listed a retry on top of its own follow-up"
+    return 1
+  fi
   info "portless trust step skips without a terminal or portless and never stops setup"
 }
 

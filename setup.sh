@@ -572,9 +572,17 @@ main() {
   if [[ "${DOTFILES_PROFILE}" == full ]]; then configure_macos_computer_name; fi
 
   if [[ -n "${requested}" ]]; then export DOTFILES_ACTIVATE_PROFILE=1; fi
+  DOTFILES_FOLLOWUPS="$(mktemp "${TMPDIR:-/tmp}/dotfiles-followups.XXXXXX")"
+  export DOTFILES_FOLLOWUPS
   run_mise_setup
   persist_repo_mise_trust
 
+  # The same list as followups_report in scripts/dotfiles/lib.sh.
+  if [[ -s "${DOTFILES_FOLLOWUPS}" ]]; then
+    log "Setup finished, but these steps need you. Run them in a terminal:"
+    awk -F '\t' '!seen[$0]++ { printf "    %s\n      # %s\n", $1, $2 }' "${DOTFILES_FOLLOWUPS}" >&2
+  fi
+  rm -f -- "${DOTFILES_FOLLOWUPS}"
   log "Done"
 }
 

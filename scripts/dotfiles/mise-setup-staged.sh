@@ -393,7 +393,7 @@ check_plan() {
 
 run_plan() {
   local index=1
-  local kind name hook source
+  local kind name hook source before
 
   for entry in "${setup_plan[@]}"; do
     IFS='|' read -r kind name hook source <<<"${entry}"
@@ -405,8 +405,13 @@ run_plan() {
       task)
         log "Running ${name}"
         if step_is_optional "${name}"; then
-          run_repo_mise run --skip-tools --skip-deps --raw "${name}" ||
+          before="$(followup_count)"
+          if ! run_repo_mise run --skip-tools --skip-deps --raw "${name}"; then
             warn "optional step failed: ${name} (continuing)"
+            if [[ "$(followup_count)" == "${before}" ]]; then
+              followup "${DOTFILES_ROOT}/scripts/dotfiles/mise-setup-staged.sh --only ${name}" "retry ${name}, which failed"
+            fi
+          fi
         else
           run_repo_mise run --skip-tools --skip-deps --raw "${name}"
         fi
@@ -475,7 +480,16 @@ main() {
       check_plan
       ;;
     run)
-      run_plan
+      # setup.sh passes its own list and prints it after its last step.
+      if [[ -n "${DOTFILES_FOLLOWUPS:-}" ]]; then
+        run_plan
+      else
+        DOTFILES_FOLLOWUPS="$(mktemp "${TMPDIR:-/tmp}/dotfiles-followups.XXXXXX")"
+        export DOTFILES_FOLLOWUPS
+        run_plan
+        followups_report
+        rm -f -- "${DOTFILES_FOLLOWUPS}"
+      fi
       ;;
     *)
       error "unknown mode: ${mode}"

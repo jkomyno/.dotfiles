@@ -29,6 +29,11 @@ readonly TAILSCALED_PLIST="/Library/LaunchDaemons/com.tailscale.tailscaled.plist
 
 log() { printf '==> %s\n' "$*" >&2; }
 warn() { printf 'warn: %s\n' "$*" >&2; }
+# As followup in scripts/dotfiles/lib.sh: setup lists these after its last step.
+followup() {
+  log "Left for you: $1 ($2)"
+  if [[ -n "${DOTFILES_FOLLOWUPS:-}" ]]; then printf '%s\t%s\n' "$1" "$2" >>"${DOTFILES_FOLLOWUPS}"; fi
+}
 
 # Resolve a tailscale binary from PATH first, then the nanobrew prefix, since a
 # freshly provisioned shell may not have the prefix on PATH yet.
@@ -90,9 +95,7 @@ join_tailnet() {
   # rather than block staged setup. `tailscale up` prints a login URL and waits;
   # run it yourself when convenient.
   log "Tailscale is installed but not logged in yet."
-  log "Finish joining your tailnet with:"
-  log "    tailscale up          # opens a browser login URL"
-  log "    tailscale up --ssh    # also enable Tailscale SSH into this Mac"
+  followup "tailscale up" "join your tailnet in the browser; add --ssh to allow Tailscale SSH into this Mac"
 }
 
 main() {
