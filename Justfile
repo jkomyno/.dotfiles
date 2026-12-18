@@ -71,6 +71,10 @@ rust-cache *args:
 services-check:
     @scripts/dotfiles/services-check.sh
 
+# Apply machine-local work contexts, or: just context [which [PATH] | homes | add NAME ROOT | --plan | --check]
+context *args:
+    @cd {{quote(invocation_directory())}} && python3 -Bs {{quote(justfile_directory())}}/scripts/dotfiles/contexts.py {{args}}
+
 # Authenticate gh, codex, and claude (interactive; skips anything already logged in).
 auth:
     @scripts/dotfiles/auth.sh

@@ -134,6 +134,7 @@ check_required_files() {
     "scripts/dotfiles/nanobrew-version.sh"
     "scripts/dotfiles/upstream-health.sh"
     "scripts/dotfiles/claude-skill-links.sh"
+    "scripts/dotfiles/contexts.py"
     "scripts/dotfiles/mise-setup-staged.sh"
     "scripts/dotfiles/mise-setup-staged-smoke.sh"
     "scripts/dotfiles/mise-tasks-check.sh"
@@ -185,6 +186,27 @@ check_agent_skill_files() {
   else
     hard_fail "the skill views do not compose; see the error above"
   fi
+}
+
+check_contexts() {
+  # Work contexts are machine-local, so drift is a warning to re-apply, never a failure.
+  local output homes name claude_home codex_home
+  if output="$(python3 -Bs "${SCRIPT_DIR}/contexts.py" --check 2>&1)"; then
+    pass "work contexts are applied and trusted"
+  else
+    soft_fail "work contexts need applying (run: just context)"
+    printf '%s\n' "${output}" >&2
+    return
+  fi
+  homes="$(python3 -Bs "${SCRIPT_DIR}/contexts.py" homes)" || return 0
+  while IFS=$'\t' read -r name claude_home codex_home; do
+    [[ "${name}" != personal ]] || continue
+    if [[ -f "${claude_home}/settings.json" && -f "${codex_home}/config.toml" ]]; then
+      pass "context ${name} has its agent homes"
+    else
+      soft_fail "context ${name} is missing agent configuration in ${claude_home} or ${codex_home} (run: just update self)"
+    fi
+  done <<<"${homes}"
 }
 
 check_git() {
@@ -477,6 +499,7 @@ main() {
   check_required_files
   check_removed_home_tree_absent
   check_agent_skill_files
+  check_contexts
   check_git
   check_shell_syntax
   check_mise

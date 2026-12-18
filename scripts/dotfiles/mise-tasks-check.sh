@@ -7,6 +7,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 source "${SCRIPT_DIR}/lib.sh"
 
 expected_tasks=(
+  "install:common:contexts"
   "install:common:gh"
   "install:common:git"
   "install:common:git-signing"

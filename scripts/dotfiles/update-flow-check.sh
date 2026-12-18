@@ -45,6 +45,8 @@ prepare_fixture() {
   cp "${SCRIPT_DIR}/dotfiles.sh" "${fixture_root}/repo/scripts/dotfiles/"
   write_executable "${fixture_root}/repo/scripts/dotfiles/claude-skill-links.sh" '#!/usr/bin/env bash' 'exit 0'
   cp "${SCRIPT_DIR}/update.sh" "${fixture_root}/repo/scripts/dotfiles/update.sh"
+  write_executable "${fixture_root}/repo/scripts/dotfiles/contexts.py" 'import os, sys' \
+    'open(os.environ["UPDATE_CHECK_LOG"], "a").write("contexts:%s\n" % (" ".join(sys.argv[1:]) or "apply"))'
   cp "${SCRIPT_DIR}/lib.sh" "${fixture_root}/repo/scripts/dotfiles/lib.sh"
   cp "${SCRIPT_DIR}/nanobrew-version.sh" "${fixture_root}/repo/scripts/dotfiles/nanobrew-version.sh"
 
@@ -93,18 +95,21 @@ assert_before() {
 check_standalone_self() {
   : >"${fixture_log}"
   run_update self
-  assert_before "mise:-C ${fixture_root}/repo bootstrap dotfiles apply --yes" "agents:install"
+  assert_before "mise:-C ${fixture_root}/repo bootstrap dotfiles apply --yes" "contexts:apply"
+  assert_before "contexts:apply" "agents:install"
 
   : >"${fixture_log}"
   run_update --check self
-  assert_before "mise:-C ${fixture_root}/repo bootstrap dotfiles apply --dry-run" "agents:--check"
+  assert_before "mise:-C ${fixture_root}/repo bootstrap dotfiles apply --dry-run" "contexts:--plan"
+  assert_before "contexts:--plan" "agents:--check"
 }
 
 check_all_order() {
   : >"${fixture_log}"
   run_update all
   assert_before "versions:--sync" "mise:-C ${fixture_root}/repo bootstrap dotfiles apply --yes"
-  assert_before "mise:-C ${fixture_root}/repo bootstrap dotfiles apply --yes" "agents:--update"
+  assert_before "mise:-C ${fixture_root}/repo bootstrap dotfiles apply --yes" "contexts:apply"
+  assert_before "contexts:apply" "agents:--update"
 }
 
 check_failure_status() {

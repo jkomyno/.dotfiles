@@ -10,7 +10,7 @@
 #   skills    Move the skills corpus submodules to origin/main and recompose the skill views.
 #   codex     Upgrade just the Codex CLI via mise (subset of `mise`).
 #   pi        Upgrade just the pi coding agent via mise (subset of `mise`).
-#   self      Pull, re-apply mise bootstrap dotfiles, then restore agent adapters.
+#   self      Pull, re-apply mise bootstrap dotfiles and work contexts, then restore agent adapters.
 #   all       Update every managed layer from the checked-in revisions (default).
 #
 # Each component mutates its own store, not just tracked files: `mise` upgrades
@@ -348,6 +348,17 @@ self_apply() {
   "${SCRIPT_DIR}/dotfiles.sh" apply "${mode}"
 }
 
+# Work contexts are machine-local (~/.config/dotfiles/contexts.toml); apply
+# them before the agent adapters, which compose one view per context home.
+apply_contexts() {
+  local -a args=()
+  [[ "${CHECK_ONLY}" == true ]] && args+=(--plan)
+  python3 -Bs "${SCRIPT_DIR}/contexts.py" ${args[@]+"${args[@]}"} || {
+    warn "self: work contexts did not converge"
+    return 1
+  }
+}
+
 restore_agent_adapters() {
   local agents="${DOTFILES_ROOT}/install/common/agents.sh"
   local -a agent_args=()
@@ -363,6 +374,7 @@ update_self() {
   log "self: updating the checkout, re-applying dotfiles, and restoring agent adapters"
   self_pull || rc=1
   self_apply || return 1
+  apply_contexts || rc=1
   restore_agent_adapters || rc=1
   return "${rc}"
 }
@@ -393,6 +405,7 @@ run_component() {
       run_component vscode || record_failure "update: vscode component reported issues"
       check_pstack
       if self_apply; then
+        apply_contexts || record_failure "update: work contexts reported issues"
         update_plugins || record_failure "update: plugins component reported issues"
       else
         record_failure "update: self (apply) reported issues"

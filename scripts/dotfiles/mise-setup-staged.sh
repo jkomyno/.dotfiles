@@ -35,6 +35,7 @@ setup_plan=(
   "task|install:common:git|install/common/git.sh"
   "task|install:common:git-signing|install/common/git-signing.sh"
   "task|install:common:gh|install/common/gh.sh"
+  "task|install:common:contexts|scripts/dotfiles/contexts.py"
   "task|install:common:claude|install/common/claude.sh"
   "task|install:common:agents|install/common/agents.sh"
   "task|install:common:vscode-extensions|install/common/vscode-extensions.sh"
