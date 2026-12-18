@@ -146,10 +146,14 @@ def check_resolver(home):
     assert acme.claude_home == home / ".claude-acme" and acme.codex_home == home / ".codex-acme"
     assert personal.worktrees == home / ".worktrees" and acme.worktrees == work / "acme/.worktrees"
     placed = contexts.parse(contexts.tomllib.loads(
-        '[contexts.a]\nroot = "~/a"\nworktrees = "trees/x"\n[contexts.b]\nroot = "~/b"\nworktrees = "~/fast/b"\n'), home)
+        '[contexts.a]\nroot = "~/a"\nworktrees = "trees/x"\ngit_config = ["~/g1", "/g2"]\n'
+        '[contexts.b]\nroot = "~/b"\nworktrees = "~/fast/b"\ngit_config = "~/g3"\n'), home)
     assert placed[1].worktrees == home / "a/trees/x" and placed[2].worktrees == home / "fast/b"
+    assert placed[1].git_config == (home / "g1", Path("/g2")) and placed[2].git_config == (home / "g3",)
     assert "inside root" in rejects(home, '[contexts.a]\nroot = "~/a"\nworktrees = "../elsewhere"\n')
     assert "inside root" in rejects(home, '[contexts.a]\nroot = "~/a"\nworktrees = "."\n')
+    assert "list of paths" in rejects(home, '[contexts.a]\nroot = "~/a"\ngit_config = []\n')
+    assert "plain path" in rejects(home, '[contexts.a]\nroot = "~/a"\ngit_config = ["~/g", 1]\n')
     assert "contains or equals" in rejects(home, '[contexts.a]\nroot = "~/w"\n[contexts.b]\nroot = "~/w/b"\n')
     assert "contains or equals" in rejects(home, '[contexts.a]\nroot = "~/w"\n[contexts.b]\nroot = "~/w/"\n')
     assert "contains HOME" in rejects(home, f'[contexts.a]\nroot = "{home.parent}"\n')
@@ -184,6 +188,10 @@ def check_context_files(home):
     assert (home / ".worktrees").is_dir(), "the personal worktree root exists after apply"
     assert not (home / ".config/dotfiles/contexts.state.json").exists(), "no contexts file writes no files"
     run("add", "acme", "~/work/acme", "--git-email", "me@acme.example", "--bundle", "web")
+    signing = home / ".config/git/config-acme-signing"
+    signing.write_text("[commit]\n\tgpgSign = true\n")
+    with (home / ".config/dotfiles/contexts.toml").open("a") as handle:
+        handle.write('git_config = ["~/.config/git/config-acme-signing"]\n')
     assert "already exists" in run("add", "acme", "~/work/other", ok=False).stderr
     assert "contains or equals" in run("add", "nested", "~/work/acme/team", ok=False).stderr
     assert run("--check", ok=False).stderr
@@ -209,6 +217,9 @@ def check_context_files(home):
 
     assert email(repo) == "me@acme.example", "the context identity wins over config.local"
     assert email(sibling) == "me@personal.example"
+    signs = lambda path: subprocess.run(["git", "-C", str(path), "config", "commit.gpgSign"], capture_output=True,
+                                        text=True, env=env).stdout.strip()
+    assert signs(repo) == "true" and signs(sibling) == "", "each listed git_config applies inside the root only"
     assert f"CLAUDE_CONFIG_DIR={home}/.claude-acme" in mise_env(repo)
     assert "DOTFILES_CONTEXT=acme" in mise_env(repo) and "DOTFILES_CONTEXT" not in mise_env(sibling)
     assert run("which", cwd=repo).stdout.splitlines()[0] == "context\tacme"

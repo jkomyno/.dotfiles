@@ -50,10 +50,30 @@ make_home() {
     ln -s "${DOTFILES_ROOT}/target/home/.config/git/${name}" "${HOME}/.config/git/${name}"
   done
   printf '[user]\n\tname = Check\n\temail = check@example.invalid\n' >"${HOME}/.config/git/config.local"
-  printf '[contexts.acme]\nroot = "~/work/acme"\n' >"${HOME}/.config/dotfiles/contexts.toml"
   unset CODEX_HOME CLAUDE_CONFIG_DIR DOTFILES_CONTEXT GIT_CONFIG_GLOBAL GIT_DIR GIT_WORK_TREE \
     GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL TWIG_TRACE
-  export HOME XDG_CONFIG_HOME="${HOME}/.config" GIT_CONFIG_NOSYSTEM=1 PATH="${check_root}/bin:${PATH}"
+  export HOME XDG_CONFIG_HOME="${HOME}/.config" XDG_STATE_HOME="${HOME}/.local/state" \
+    XDG_DATA_HOME="${HOME}/.local/share" XDG_CACHE_HOME="${HOME}/.cache" GIT_CONFIG_NOSYSTEM=1 \
+    PATH="${check_root}/bin:$(dirname "$(mise_bin)"):${PATH}"
+  make_acme_context
+}
+
+# An acme context whose identity and generated signing config are separate includes.
+make_acme_context() {
+  local git_dir="${HOME}/.config/git"
+  mkdir -p "${HOME}/.ssh"
+  printf 'ssh-ed25519 AAAATEST check\n' >"${HOME}/.ssh/id_ed25519.pub"
+  bash "${DOTFILES_ROOT}/install/common/git-signing.sh" >>"${LOG}" 2>&1
+  mv "${git_dir}/config-composio-signing" "${git_dir}/config-acme-signing"
+  printf '[user]\n\temail = me@acme.example\n' >"${git_dir}/config-acme"
+  printf '[contexts.acme]\nroot = "~/work/acme"\ngit_config = ["%s", "%s"]\n' \
+    "~/.config/git/config-acme" "~/.config/git/config-acme-signing" >"${HOME}/.config/dotfiles/contexts.toml"
+  python3 -Bs "${DOTFILES_ROOT}/scripts/dotfiles/contexts.py" >>"${LOG}" 2>&1
+}
+
+# The fixture signing key is not usable, so fixture commits skip signing.
+commit() {
+  git -c commit.gpgSign=false "$@"
 }
 
 # A repository at $1 whose origin's main is one commit behind the local main.
@@ -64,11 +84,11 @@ make_repo() {
   git -C "${repo}" init -q
   printf 'tracked\n' >"${repo}/a.txt"
   git -C "${repo}" add a.txt
-  git -C "${repo}" commit -qm base
+  commit -C "${repo}" commit -qm base
   git -C "${repo}" remote add origin "${upstream}"
   git -C "${repo}" push -q origin main
   git -C "${repo}" remote set-head origin main
-  git -C "${repo}" commit -q --allow-empty -m local
+  commit -C "${repo}" commit -q --allow-empty -m local
 }
 
 wt() {
@@ -80,6 +100,9 @@ check_paths() {
   make_repo "${personal}"
   make_repo "${nested}"
   make_repo "${sibling}"
+  expect "acme identity" "me@acme.example" "$(git -C "${nested}" config user.email)"
+  expect "acme signing" "true" "$(git -C "${nested}" config commit.gpgSign)"
+  expect "sibling signing" "" "$(git -C "${sibling}" config commit.gpgSign || true)"
   expect "personal path" "${HOME}/.worktrees/repo/feat-x" "$(wt "${personal}" path feat/x)"
   expect "nested acme path" "${HOME}/work/acme/.worktrees/svc/feat-x" "$(mkdir -p "${nested}/src" && wt "${nested}/src" path feat/x)"
   expect "sibling prefix path" "${HOME}/.worktrees/repo/a-b-c" "$(wt "${sibling}" path a/b/c)"
@@ -134,7 +157,7 @@ check_claude_hooks() {
   local remove="{\"hook_event_name\":\"WorktreeRemove\",\"worktree_path\":\"${dest}\"}"
   printf 'edit\n' >>"${dest}/a.txt"
   if hook WorktreeRemove "${remove}" 2>>"${LOG}"; then fail "hook remove accepted uncommitted changes"; fi
-  git -C "${dest}" commit -qam unpushed
+  commit -C "${dest}" commit -qam unpushed
   if hook WorktreeRemove "${remove}" 2>>"${LOG}"; then fail "hook remove accepted commits on no remote branch"; fi
   [[ -d "${dest}" ]] || fail "a refused hook remove deleted the worktree"
   git -C "${dest}" push -q origin worktree-review-1

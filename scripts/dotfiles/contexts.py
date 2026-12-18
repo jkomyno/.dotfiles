@@ -5,7 +5,7 @@
 
     [contexts.acme]
     root = "~/work/acme"                      # required
-    git_config = "~/.config/git/config-acme"  # optional Git include
+    git_config = ["~/.config/git/config-acme"]  # optional Git includes, one or a list
     git_email = "me@acme.example"             # optional generated identity
     bundles = ["web"]                         # optional catalog bundles
     skills = ["acme-pr"]                      # optional niche skill patterns
@@ -50,7 +50,7 @@ class Context(NamedTuple):
     worktrees: Path
     bundles: Tuple[str, ...]
     skills: Tuple[str, ...] = ()
-    git_config: Optional[Path] = None
+    git_config: Tuple[Path, ...] = ()
     git_email: Optional[str] = None
 
 
@@ -94,6 +94,14 @@ def _path(name, key, value, home):
     if not path.is_absolute():
         raise ValueError(f"context {name}: {key} must be absolute or start with ~")
     return path
+
+
+def _git_configs(name, value, home):
+    # One include per file: git-twig keeps a conditional include native only when it nests no other include.
+    values = [value] if isinstance(value, str) else value
+    if not isinstance(values, list) or not values:
+        raise ValueError(f"context {name}: git_config must be a path or a list of paths")
+    return tuple(_path(name, "git_config", item, home) for item in values)
 
 
 def _worktrees(name, value, root, home):
@@ -142,7 +150,7 @@ def parse(data, home, personal_bundles=()):
             worktrees=_worktrees(name, entry.get("worktrees", ".worktrees"), root, home),
             bundles=("essentials",) + tuple(b for b in chosen if b != "essentials"),
             skills=_strings(name, "skills", entry.get("skills", [])),
-            git_config=_path(name, "git_config", entry["git_config"], home) if "git_config" in entry else None,
+            git_config=_git_configs(name, entry["git_config"], home) if "git_config" in entry else (),
             git_email=email,
         ))
     real_home = canonical(home)
@@ -188,8 +196,7 @@ def desired_files(contexts, home):
             ))
         # Git compares gitdir patterns with the repository's physical path.
         gitdir = canonical(ctx.root)
-        if ctx.git_config:
-            includes.append((gitdir, ctx.git_config))
+        includes.extend((gitdir, path) for path in ctx.git_config)
         if ctx.git_email:
             identity = home / ".config/git/contexts.d" / ctx.name
             files[identity] = HEADER + f'[user]\n\temail = "{ctx.git_email}"\n'

@@ -209,13 +209,13 @@ A work context gives one folder tree its own agent skills, plugins and Git ident
 ```toml
 [contexts.acme]
 root = "~/work/acme"                      # required; no root may contain another or HOME
-git_config = "~/.config/git/config-acme"  # optional Git file included inside the root
+git_config = ["~/.config/git/config-acme"]  # optional Git files included inside the root
 git_email = "me@acme.example"             # optional identity inside the root
 bundles = ["web"]                         # optional bundles whose skills and plugins acme gets
 skills = ["acme-pr"]                      # optional extra niche skills, as patterns
 ```
 
-[`scripts/dotfiles/contexts.py`](./scripts/dotfiles/contexts.py) applies the file. For each context it writes `<root>/.config/mise/conf.d/dotfiles-context.toml`, which sets `CLAUDE_CONFIG_DIR=~/.claude-acme`, `CODEX_HOME=~/.codex-acme` and `DOTFILES_CONTEXT=acme`, and marks it trusted in mise. A mise-activated shell in the root or any folder below it, nested repositories included, starts `claude` and `codex` with that context's homes. It also writes `~/.config/git/contexts.gitconfig`, which the tracked Git config includes after `config.local`, so the context's identity wins inside its root. Every generated file starts with a header, and removing a context deletes only the files that still carry it. The agent homes stay, with their logins and history.
+[`scripts/dotfiles/contexts.py`](./scripts/dotfiles/contexts.py) applies the file. For each context it writes `<root>/.config/mise/conf.d/dotfiles-context.toml`, which sets `CLAUDE_CONFIG_DIR=~/.claude-acme`, `CODEX_HOME=~/.codex-acme` and `DOTFILES_CONTEXT=acme`, and marks it trusted in mise. A mise-activated shell in the root or any folder below it, nested repositories included, starts `claude` and `codex` with that context's homes. It also writes `~/.config/git/contexts.gitconfig`, which the tracked Git config includes after `config.local`, so the context's identity wins inside its root. Each `git_config` file gets its own `includeIf`. List every file a context needs, such as a generated signing file, rather than including one from another: git-twig creates worktrees with stock Git, without copy-on-write, in every repository while any conditional include nests another include. Every generated file starts with a header, and removing a context deletes only the files that still carry it. The agent homes stay, with their logins and history.
 
 [`claude-skill-links.sh`](./scripts/dotfiles/claude-skill-links.sh) composes each context's Claude Code home from essentials, the context's bundles and its `skills`, and links its `CLAUDE.md`. Codex always reads the shared `~/.agents/skills`, so that view holds every context's skills, and each Codex home's `config.toml` disables the ones its context did not select. Pi and OpenCode read the shared view as is, so they see every context's skills.
 
