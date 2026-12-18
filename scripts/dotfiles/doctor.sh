@@ -135,6 +135,7 @@ check_required_files() {
     "scripts/dotfiles/upstream-health.sh"
     "scripts/dotfiles/claude-skill-links.sh"
     "scripts/dotfiles/contexts.py"
+    "scripts/dotfiles/readme-inventory.py"
     "scripts/dotfiles/mise-setup-staged.sh"
     "scripts/dotfiles/mise-setup-staged-smoke.sh"
     "scripts/dotfiles/mise-tasks-check.sh"
@@ -187,6 +188,16 @@ check_agent_skill_files() {
     pass "the skills corpus composes for the full profile"
   else
     hard_fail "the skill views do not compose; see the error above"
+  fi
+}
+
+check_readme_inventory() {
+  local output
+  if output="$(python3 -B "${SCRIPT_DIR}/readme-inventory.py" --check 2>&1)"; then
+    pass "README inventory tables match their sources"
+  else
+    printf '%s\n' "${output}" >&2
+    hard_fail "README inventory tables are stale (run: just readme)"
   fi
 }
 
@@ -509,6 +520,7 @@ main() {
   check_required_files
   check_removed_home_tree_absent
   check_agent_skill_files
+  check_readme_inventory
   check_contexts
   check_git
   check_shell_syntax
