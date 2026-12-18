@@ -7,7 +7,7 @@
 node = ["26", "24"]
 # https://www.python.org - Python runtime
 # Upgrade pip independently from the version bundled with each Python release.
-python = { version = "3.15", postinstall = "python -m pip install --upgrade pip" }
+python = { version = "3.14", postinstall = "python -m pip install --upgrade pip" }
 # https://github.com/oven-sh/bun - JavaScript runtime, package manager, and bundler
 bun = "latest"
 # https://github.com/astral-sh/uv - fast Python package and virtualenv manager
