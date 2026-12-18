@@ -2545,8 +2545,8 @@ checksum = "sha256:a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126
 url = "https://nodejs.org/dist/v24.24.0/node-v24.24.0-darwin-arm64.tar.gz"
 
 [[tools."npm:@openai/codex"]]
-version = "0.177.4"
-aube = { path = "locks/npm-openai-codex/0.177.4", digest = "sha256:82017028209ce40c624c7b9587b613a1d419b7df544edba2f1dba3f886443c70" }
+version = "0.179.0"
+aube = { path = "locks/npm-openai-codex/0.179.0", digest = "sha256:7b381e572993ea0343ed46a4b769a462bcfa12af14fc1a66d83b61d54119b23a" }
 backend = "npm:@openai/codex"
 specifiers = ["latest"]
 
