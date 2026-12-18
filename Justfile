@@ -96,6 +96,10 @@ skills-private:
 benchmark-shell shell="zsh" runs="10":
     @scripts/dotfiles/benchmark-shell.sh --shell "{{shell}}" --runs "{{runs}}"
 
+# Render the generated README tables. Report drift without writing: just readme --check
+readme *args:
+    @python3 -B scripts/dotfiles/readme-inventory.py {{args}}
+
 # Validate the active mise dotfiles profile against a temporary HOME.
 dotfiles-check:
     @scripts/dotfiles/mise-dotfiles-check.sh

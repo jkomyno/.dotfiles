@@ -175,6 +175,8 @@ def section_profiles():
 
 def section_setup():
     descriptions = step_descriptions()
+    optional = re.search(r"^optional_steps=\(\n(.*?)^\)$", STAGED, re.S | re.M).group(1).split()
+    optional = {name.strip('"') for name in optional}
     rows = []
     for index, (kind, name, hook, *source) in enumerate(STEPS, 1):
         platforms, condition = step_condition(name)
@@ -182,8 +184,9 @@ def section_setup():
             about = f"Apply the {code(hook)} dotfile mappings from {code(source[0])}"
         else:
             about = descriptions[name]
-        rows.append((str(index), code(name), platforms, condition, about))
-    return table(["#", "Step", "OS", "Runs for", "What it does"], rows)
+        failure = "warns, continues" if name in optional else "stops setup"
+        rows.append((str(index), code(name), platforms, condition, failure, about))
+    return table(["#", "Step", "OS", "Runs for", "On failure", "What it does"], rows)
 
 
 # Tools: config.toml includes each bundle fragment through dotfiles-profile.sh.
