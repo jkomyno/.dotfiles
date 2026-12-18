@@ -636,6 +636,41 @@ check_skill_pins() (
   grep -Fxq 'local overlay edit' "${private}/local-edit"
 )
 
+check_agent_homes() {
+  local agent_root="${fixture_root}/homes-root" jq_dir
+  jq_dir="$(dirname -- "$(command -v jq)")"
+  mkdir -p "${agent_root}/scripts/dotfiles" "${agent_root}/target/home/.config/mise"
+  cp "${DOTFILES_MISE_DIR}/dotfiles-profile.sh" "${agent_root}/target/home/.config/mise/"
+  printf '{}\n' >"${agent_root}/scripts/dotfiles/agent-plugins.json"
+  write_executable "${agent_root}/scripts/dotfiles/contexts.py" \
+    'import os' \
+    'home = os.environ["HOME"]' \
+    'print(f"personal\t{home}/.claude\t{home}/.codex\nacme\t{home}/.claude-acme\t{home}/.codex-acme")'
+  write_executable "${agent_root}/scripts/dotfiles/claude-skill-links.sh" '#!/usr/bin/env bash' \
+    'printf "links:%s:%s\n" "$*" "${CLAUDE_CONFIG_DIR:-default}" >>"${UPDATE_CHECK_LOG}"' \
+    '[[ "$1" != --plugins ]] || printf "%s\n" "{\"marketplaces\":[],\"plugins\":[\"p@m\"],\"codex\":{\"plugins\":[\"c@m\"]}}"'
+  write_executable "${fixture_bin}/claude" '#!/usr/bin/env bash' \
+    'printf "claude:%s:%s\n" "$*" "${CLAUDE_CONFIG_DIR:-default}" >>"${UPDATE_CHECK_LOG}"' \
+    'case "$*" in *"list --json"*) echo "[]" ;; "mcp get"*) exit 1 ;; esac'
+  write_executable "${fixture_bin}/codex" '#!/usr/bin/env bash' \
+    'printf "codex:%s:%s\n" "$*" "${CODEX_HOME:-default}" >>"${UPDATE_CHECK_LOG}"' \
+    'case "$*" in "plugin list --json") echo "{\"installed\":[]}" ;; esac'
+
+  : >"${fixture_log}"
+  env \
+    HOME="${fixture_home}" \
+    DOTFILES="${agent_root}" \
+    DOTFILES_SELECTION=essentials \
+    PATH="${fixture_bin}:${jq_dir}:/usr/bin:/bin" \
+    UPDATE_CHECK_LOG="${fixture_log}" \
+    /bin/bash "${DOTFILES_ROOT}/install/common/agents.sh" >/dev/null 2>&1
+  grep -qxF "links:--plugins --context acme:${fixture_home}/.claude-acme" "${fixture_log}"
+  grep -qxF "claude:plugin install p@m:default" "${fixture_log}"
+  grep -qxF "claude:plugin install p@m:${fixture_home}/.claude-acme" "${fixture_log}"
+  grep -qxF "codex:plugin add c@m:default" "${fixture_log}"
+  grep -qxF "codex:plugin add c@m:${fixture_home}/.codex-acme" "${fixture_log}"
+}
+
 main() {
   trap cleanup EXIT
   prepare_fixture
@@ -644,6 +679,7 @@ main() {
   check_failure_status
   check_pi_extensions
   check_missing_jq_status
+  check_agent_homes
   check_bundle_upgrades
   check_cask_conflicts
   check_nanobrew_update

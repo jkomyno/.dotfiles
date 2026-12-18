@@ -24,6 +24,10 @@
 # already falls back to a paste-a-code prompt when the localhost callback is
 # unreachable, which is exactly what SSH needs. gh uses a device code regardless.
 #
+# Work contexts: each context in ~/.config/dotfiles/contexts.toml has its own
+# Claude Code and Codex homes, so codex and claude sign in once per home. A new
+# context needs `just auth` before its first use.
+#
 # Modes:
 #   (default)  Log in to every supported tool that is not yet authenticated.
 #   --check    Report status only; never launch a login flow. Exit non-zero if
@@ -120,9 +124,9 @@ claude_install() {
 
 UNAUTHENTICATED=0
 
-# converge <tool> — probe one tool and, in login mode, run its flow if needed.
+# converge <tool> [label] — probe one tool and, in login mode, run its flow if needed.
 converge() {
-  local tool="$1"
+  local tool="$1" label="${2:-$1}"
 
   if ! have "${tool}"; then
     # A tool with its own installer (only claude) can be absent when setup's
@@ -143,38 +147,66 @@ converge() {
   fi
 
   if "${tool}_status"; then
-    log "${tool}: authenticated"
+    log "${label}: authenticated"
     return 0
   fi
 
   UNAUTHENTICATED=$((UNAUTHENTICATED + 1))
 
   if [[ "${MODE}" == "check" ]]; then
-    warn "${tool}: NOT authenticated (run: just auth)"
+    warn "${label}: NOT authenticated (run: just auth)"
     return 0
   fi
 
   if [[ ! -t 0 ]]; then
-    warn "${tool}: NOT authenticated and no terminal to run the login flow"
-    warn "${tool}: run \`just auth\` from an interactive shell"
+    warn "${label}: NOT authenticated and no terminal to run the login flow"
+    warn "${label}: run \`just auth\` from an interactive shell"
     return 0
   fi
 
-  log "${tool}: launching login flow"
+  log "${label}: launching login flow"
   if "${tool}_login" && "${tool}_status"; then
-    log "${tool}: authenticated"
+    log "${label}: authenticated"
     UNAUTHENTICATED=$((UNAUTHENTICATED - 1))
   else
-    warn "${tool}: login did not complete; re-run \`just auth\`"
+    warn "${label}: login did not complete; re-run \`just auth\`"
   fi
+}
+
+# converge_homes — codex and claude once per context home. The personal home is
+# each CLI's default; a work context selects its homes through the environment.
+converge_homes() {
+  local homes name claude_home codex_home index
+  local -a names=() claude_homes=() codex_homes=()
+  if ! homes="$(python3 -Bs "${SCRIPT_DIR}/contexts.py" homes)"; then
+    warn "could not read the work contexts; checking the personal homes only"
+    homes="personal"
+  fi
+  while IFS=$'\t' read -r name claude_home codex_home; do
+    names+=("${name}")
+    claude_homes+=("${claude_home}")
+    codex_homes+=("${codex_home}")
+  done <<<"${homes}"
+  for ((index = 0; index < ${#names[@]}; index++)); do
+    name="${names[index]}"
+    if [[ "${name}" == personal ]]; then
+      unset CLAUDE_CONFIG_DIR CODEX_HOME
+      converge codex
+      converge claude
+    else
+      export CLAUDE_CONFIG_DIR="${claude_homes[index]}" CODEX_HOME="${codex_homes[index]}"
+      converge codex "codex (${name})"
+      converge claude "claude (${name})"
+    fi
+  done
+  unset CLAUDE_CONFIG_DIR CODEX_HOME
 }
 
 main() {
   activate_mise
 
   converge gh
-  converge codex
-  converge claude
+  converge_homes
 
   if [[ "${MODE}" == "check" && "${UNAUTHENTICATED}" -gt 0 ]]; then
     return 1

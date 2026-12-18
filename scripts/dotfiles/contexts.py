@@ -233,9 +233,11 @@ def plan(contexts, home):
     files = desired_files(contexts, home)
     mise = mise_command(home)
     actions = []
+    # Codex refuses a CODEX_HOME that does not exist.
     for ctx in contexts[1:]:
-        if not ctx.root.is_dir():
-            actions.append(("mkdir", ctx.root, None))
+        for folder in (ctx.root, ctx.claude_home, ctx.codex_home):
+            if not folder.is_dir():
+                actions.append(("mkdir", folder, None))
     for path, content in files.items():
         if path.is_symlink() or (path.exists() and not path.is_file()):
             raise ValueError(f"host-owned path where a generated file belongs: {path}")

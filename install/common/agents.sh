@@ -7,6 +7,10 @@
 # each declared plugin, so a fresh machine ends up with the plugins this repo
 # expects.
 #
+# Each work context in ~/.config/dotfiles/contexts.toml has its own Claude Code
+# and Codex homes. The sync runs once per home, with CLAUDE_CONFIG_DIR and
+# CODEX_HOME pointing at it, and with that context's plugin selection.
+#
 # It is idempotent and safe to re-run. When Claude Code is not installed yet
 # (e.g. mid-bootstrap on a blank Mac), or Codex is not installed yet, that host
 # skips with a hint instead of failing.
@@ -78,9 +82,11 @@ claude_bin() {
 ROOT="$(repo_root)"
 DATA_FILE="${ROOT}/scripts/dotfiles/agent-plugins.json"
 CLAUDE_SKILL_LINKS="${ROOT}/scripts/dotfiles/claude-skill-links.sh"
+CONTEXTS="${ROOT}/scripts/dotfiles/contexts.py"
 
 CLAUDE=""
 CODEX=""
+HOME_LABEL=personal
 FAILURES=0
 
 remove_hooks_matching_from() {
@@ -351,7 +357,7 @@ sync_claude() {
     return 0
   fi
 
-  log "Claude plugin sync (${MODE}) using ${DATA_FILE#"${ROOT}"/}"
+  log "Claude plugin sync (${MODE}) for ${HOME_LABEL}"
   sync_claude_marketplaces
   sync_claude_plugins
   sync_claude_mcp_servers
@@ -373,13 +379,39 @@ sync_codex() {
     return 0
   fi
 
-  log "Codex plugin sync (${MODE}) using ${DATA_FILE#"${ROOT}"/}"
+  log "Codex plugin sync (${MODE}) for ${HOME_LABEL}"
   sync_codex_marketplaces
   sync_codex_plugins
 
   if [[ "${MODE}" != "check" ]]; then
     info "Restart Codex for plugin changes to take effect"
   fi
+}
+
+# The personal home is the CLIs' default (~/.claude, ~/.codex). A work context's
+# homes are selected through the environment the CLIs read.
+sync_home() {
+  local name="$1" claude_home="$2" codex_home="$3" manifest
+  HOME_LABEL="${name}"
+  if [[ "${name}" == personal ]]; then
+    unset CLAUDE_CONFIG_DIR CODEX_HOME
+  else
+    export CLAUDE_CONFIG_DIR="${claude_home}" CODEX_HOME="${codex_home}"
+  fi
+  manifest="$(mktemp)" || return 1
+  if ! bash "${CLAUDE_SKILL_LINKS}" --plugins --context "${name}" >"${manifest}"; then
+    rm -f -- "${manifest}"
+    return 1
+  fi
+  DATA_FILE="${manifest}"
+  if [[ "${name}" == personal &&
+    "$(bash "${ROOT}/target/home/.config/mise/dotfiles-profile.sh" profile)" == full ]]; then
+    remove_legacy_lattice_hooks
+    remove_claudegram_hooks
+  fi
+  sync_claude
+  sync_codex
+  rm -f -- "${manifest}"
 }
 
 main() {
@@ -397,18 +429,22 @@ main() {
     return
   fi
 
-  local configured_manifest
-  configured_manifest="$(mktemp)" || return 1
-  trap 'rm -f -- "${configured_manifest}"' RETURN
-  bash "${CLAUDE_SKILL_LINKS}" --plugins >"${configured_manifest}" || return 1
-  DATA_FILE="${configured_manifest}"
-
-  if [[ "$(bash "${ROOT}/target/home/.config/mise/dotfiles-profile.sh" profile)" == full ]]; then
-    remove_legacy_lattice_hooks
-    remove_claudegram_hooks
-  fi
-  sync_claude
-  sync_codex
+  local homes name claude_home codex_home index
+  local -a names=() claude_homes=() codex_homes=()
+  homes="$(python3 -Bs "${CONTEXTS}" homes)" || {
+    warn "could not read the work contexts; fix ~/.config/dotfiles/contexts.toml"
+    FAILURES=$((FAILURES + 1))
+    report_failures
+    return 1
+  }
+  while IFS=$'\t' read -r name claude_home codex_home; do
+    names+=("${name}")
+    claude_homes+=("${claude_home}")
+    codex_homes+=("${codex_home}")
+  done <<<"${homes}"
+  for ((index = 0; index < ${#names[@]}; index++)); do
+    sync_home "${names[index]}" "${claude_homes[index]}" "${codex_homes[index]}" || return 1
+  done
   if [[ "${DOTFILES_STAGED_SETUP:-0}" == 1 && "${MODE}" == install ]]; then
     (source "${ROOT}/scripts/dotfiles/lib.sh" && sync_selected_pi_packages) || FAILURES=$((FAILURES + 1))
   fi

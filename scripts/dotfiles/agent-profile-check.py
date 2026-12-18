@@ -179,6 +179,7 @@ def check_context_files(home):
     assert run("--check", ok=False).stderr
     run()
     run("--check")
+    assert (home / ".claude-acme").is_dir() and (home / ".codex-acme").is_dir()
     acme = home / "work/acme"
     conf = acme / ".config/mise/conf.d/dotfiles-context.toml"
     assert conf.read_text().startswith(contexts.HEADER)
@@ -219,7 +220,8 @@ def check_context_files(home):
 
 def corpus_path_dirs():
     """A PATH holding Python 3.11+ for the corpus but no niche skill CLIs."""
-    found = next(filter(None, (shutil.which(f"python3.{minor}") for minor in range(15, 10, -1))), None)
+    found = sys.executable if sys.version_info >= (3, 11) else next(
+        filter(None, (shutil.which(f"python3.{minor}") for minor in range(15, 10, -1))), None)
     assert found, "the corpus needs Python 3.11 or newer on PATH"
     return [str(Path(found).parent), str(Path(sys.executable).parent), "/usr/bin", "/bin"]
 
