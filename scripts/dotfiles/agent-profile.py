@@ -221,6 +221,9 @@ def claude_settings(local, defaults, fresh):
             plugins[name] = True
         elif name in plugins:
             plugins[name] = False
+    skill_overrides = defaults.pop("skillOverrides", {})
+    if skill_overrides:
+        fill_defaults(local.setdefault("skillOverrides", {}), skill_overrides)
     hooks = local.setdefault("hooks", {})
     managed = defaults.pop("hooks")
     for event in sorted(set(hooks) | set(managed)):

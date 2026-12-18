@@ -46,6 +46,7 @@ def check(home):
     write(shared / "local/SKILL.md", "local skill\n")
     retired = {"hooks": [{"type": "command", "command": "~/.claude/skills/impeccable/scripts/impeccable hook"}]}
     write(claude, json.dumps({"model": "host", "enabledPlugins": {"local@host": True},
+                              "skillOverrides": {"host-skill": "name-only", "rmc-call-graph": "on"},
                               "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "host-hook"}]}, retired],
                                         "SessionStart": [retired]},
                               "description": "Impeccable design detector: immediate-tier checks after Edit/Write "
@@ -73,6 +74,9 @@ def check(home):
     assert "[mcp_servers.lean-lsp]" not in codex.read_text()
     settings = json.loads(claude.read_text())
     assert settings["model"] == "host" and settings["enabledPlugins"]["local@host"]
+    assert settings["skillOverrides"]["host-skill"] == "name-only"
+    assert settings["skillOverrides"]["rmc-call-graph"] == "on"
+    assert settings["skillOverrides"]["rmc-find-symbol"] == "user-invocable-only"
     assert "host-hook" in json.dumps(settings["hooks"])
     assert "impeccable" not in json.dumps(settings) and "SessionStart" not in settings["hooks"]
     assert settings["enabledPlugins"]["interface-design@interface-design"] is False  # web bundle only
