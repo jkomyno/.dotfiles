@@ -37,10 +37,15 @@
       {
         "name": "compound-engineering-plugin",
         "source": "EveryInc/compound-engineering-plugin"
+      },
+      {
+        "name": "composio",
+        "source": "ComposioHQ/composio-plugin-openai"
       }
     ],
     "plugins": [
-      "compound-engineering@compound-engineering-plugin"
+      "compound-engineering@compound-engineering-plugin",
+      "composio@composio"
     ]
   },
   "pluginRequirements": {
