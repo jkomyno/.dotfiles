@@ -217,7 +217,72 @@ def check_context_files(home):
     assert repo.is_dir(), "removing a context keeps its folder"
 
 
+def corpus_path_dirs():
+    """A PATH holding Python 3.11+ for the corpus but no niche skill CLIs."""
+    found = next(filter(None, (shutil.which(f"python3.{minor}") for minor in range(15, 10, -1))), None)
+    assert found, "the corpus needs Python 3.11 or newer on PATH"
+    return [str(Path(found).parent), str(Path(sys.executable).parent), "/usr/bin", "/bin"]
+
+
+def check_context_views(home):
+    root = HERE.parents[1] / "target/home"
+    env = isolated(home, DOTFILES_SELECTION="work system-engineering", DOTFILES_SKILLS_OVERLAY="",
+                   PATH=os.pathsep.join(corpus_path_dirs()))
+
+    def run(*options):
+        result = subprocess.run(["bash", str(HERE / "claude-skill-links.sh"), *options],
+                                capture_output=True, text=True, env=env)
+        assert result.returncode == 0, result.stderr
+        return result.stdout
+
+    def hidden(codex_home):
+        config = contexts.tomllib.loads((codex_home / "config.toml").read_text())
+        return {entry["path"] for entry in config.get("skills", {}).get("config", []) if entry["enabled"] is False}
+
+    shared = home / ".agents/skills"
+    path = lambda name: str(shared / name / "SKILL.md")
+    personal_only = {"lean4", "proof-skills", "pstack", "bro", "potetomode"}
+    acme_only = {"modal-serverless-gpu", "wrangler"}
+    host_entry = '[[skills.config]]\npath = "' + path("review") + '"\nenabled = false\n'
+    (home / ".codex").mkdir()
+    (home / ".codex/config.toml").write_text('model = "host"\n\n' + host_entry)
+    (home / ".config/dotfiles").mkdir(parents=True)
+    contexts_toml = home / ".config/dotfiles/contexts.toml"
+    contexts_toml.write_text('[contexts.acme]\nroot = "~/work/acme"\nbundles = ["machine-learning"]\n'
+                             'skills = ["wrangler"]\n')
+    run()
+    run("--check")
+    claude, claude_acme = home / ".claude/skills", home / ".claude-acme/skills"
+    for name in acme_only:
+        assert (claude_acme / name / "SKILL.md").is_file() and not (claude / name).exists(), name
+    for name in personal_only:
+        assert (claude / name / "SKILL.md").is_file() and not (claude_acme / name).exists(), name
+    assert all((shared / name / "SKILL.md").is_file() for name in personal_only | acme_only)
+    assert (claude_acme / "review/SKILL.md").is_file(), "core skills compose into every context"
+    assert hidden(home / ".codex") == {path(name) for name in acme_only} | {path("review")}
+    assert hidden(home / ".codex-acme") == {path(name) for name in personal_only}
+    assert host_entry in (home / ".codex/config.toml").read_text()
+    assert os.readlink(home / ".claude-acme/CLAUDE.md") == str(root / ".claude/CLAUDE.md")
+    assert os.readlink(home / ".codex-acme/AGENTS.md") == str(root / ".codex/AGENTS.md")
+    assert set(run("--list", "--context", "acme").split()) & (personal_only | acme_only) == acme_only
+    assert set(run("--list").split()) & (personal_only | acme_only) == personal_only
+    web_plugin = "frontend-design@claude-plugins-official"
+    assert web_plugin in json.loads(run("--plugins"))["plugins"]
+    assert web_plugin not in json.loads(run("--plugins", "--context", "acme"))["plugins"]
+    assert json.loads((home / ".claude/settings.json").read_text())["enabledPlugins"][web_plugin] is True
+    assert web_plugin not in json.loads((home / ".claude-acme/settings.json").read_text())["enabledPlugins"]
+
+    contexts_toml.unlink()
+    run()
+    run("--check")
+    assert not any((shared / name).exists() for name in acme_only), "a removed context's skills leave the union"
+    assert hidden(home / ".codex") == {path("review")}, "only the host's own entry remains"
+    assert (home / ".claude-acme/settings.json").is_file(), "removing a context keeps its agent home"
+
+
 if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as tmp:
+        check_context_views(Path(tmp))
     with tempfile.TemporaryDirectory() as tmp:
         check(Path(tmp))
     with tempfile.TemporaryDirectory() as tmp:
