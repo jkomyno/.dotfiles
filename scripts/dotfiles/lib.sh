@@ -64,7 +64,7 @@ followup_count() {
 # setup.sh prints the same list; keep the two in step.
 followups_report() {
   [[ -s "${DOTFILES_FOLLOWUPS:-}" ]] || return 0
-  log "Setup finished, but these steps need you. Run them in a terminal:"
+  log "Setup finished, but these steps need you. Open a new terminal, so it loads the new shell setup, and run:"
   awk -F '\t' '!seen[$0]++ { printf "    %s\n      # %s\n", $1, $2 }' "${DOTFILES_FOLLOWUPS}" >&2
 }
 
