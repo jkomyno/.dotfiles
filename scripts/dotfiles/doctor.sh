@@ -135,6 +135,7 @@ check_required_files() {
     "scripts/dotfiles/upstream-health.sh"
     "scripts/dotfiles/claude-skill-links.sh"
     "scripts/dotfiles/contexts.py"
+    "scripts/dotfiles/private.sh"
     "scripts/dotfiles/readme-inventory.py"
     "scripts/dotfiles/mise-setup-staged.sh"
     "scripts/dotfiles/mise-setup-staged-smoke.sh"
@@ -182,7 +183,7 @@ check_agent_skill_files() {
   if [[ -d "${DOTFILES_ROOT}/vendor/skills-private/skills" ]]; then
     pass "vendor/skills-private is checked out and layered on the public corpus"
   else
-    info "vendor/skills-private is not checked out (optional; run: just skills-private)"
+    info "vendor/skills-private is not checked out (optional; run: just private)"
   fi
   if DOTFILES_SELECTION=full "${SCRIPT_DIR}/claude-skill-links.sh" --list >/dev/null; then
     pass "the skills corpus composes for the full profile"
@@ -213,6 +214,11 @@ check_contexts() {
     esac
   done <<<"${output}"
   if [[ ${#src[@]} == 2 ]]; then pass "work contexts come from ${src[0]} (${src[1]})"; fi
+  if [[ -e "${DOTFILES_ROOT}/vendor/dotfiles-private/.git" ]]; then
+    pass "vendor/dotfiles-private is checked out"
+  else
+    info "vendor/dotfiles-private is not checked out (optional; run: just private)"
+  fi
   if output="$(python3 -Bs "${SCRIPT_DIR}/contexts.py" --check 2>&1)"; then
     pass "work contexts are applied and trusted"
   else

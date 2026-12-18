@@ -10,7 +10,7 @@
 #   skills    Move the skills corpus submodules to origin/main and recompose the skill views.
 #   codex     Upgrade just the Codex CLI via mise (subset of `mise`).
 #   pi        Upgrade just the pi coding agent via mise (subset of `mise`).
-#   self      Pull, re-apply mise bootstrap dotfiles and work contexts, then restore agent adapters.
+#   self      Pull, follow the private checkouts, re-apply dotfiles and work contexts, then restore agent adapters.
 #   all       Update every managed layer from the checked-in revisions (default).
 #
 # Each component mutates its own store, not just tracked files: `mise` upgrades
@@ -319,7 +319,9 @@ update_skills() {
 # are deployed). The standalone `self` component runs both.
 self_pull() {
   local worktree
-  worktree="$(GIT_OPTIONAL_LOCKS=0 git -C "${DOTFILES_ROOT}" status --porcelain --ignore-submodules=none --untracked-files=normal)" || return 1
+  # vendor/dotfiles-private follows its own origin/main, so its pointer never counts as a local change.
+  worktree="$(GIT_OPTIONAL_LOCKS=0 git -C "${DOTFILES_ROOT}" status --porcelain --ignore-submodules=none --untracked-files=normal \
+    -- . ':(exclude)vendor/dotfiles-private')" || return 1
   if [[ -n "${worktree}" ]]; then
     warn "self: working tree is dirty; skipping 'git pull' to avoid clobbering changes"
     return 0
@@ -338,6 +340,17 @@ self_pull() {
   while IFS= read -r path; do
     git -C "${DOTFILES_ROOT}" submodule update --checkout "${path}" || warn "self: could not update ${path}"
   done < <(skills_submodules)
+}
+
+# Check out the private repositories this machine can read and move the work
+# contexts checkout to origin/main, before dotfiles and contexts apply.
+sync_private() {
+  local -a args=()
+  [[ "${CHECK_ONLY}" == true ]] && args+=(--check)
+  bash "${SCRIPT_DIR}/private.sh" ${args[@]+"${args[@]}"} || {
+    warn "self: private checkouts did not converge"
+    return 1
+  }
 }
 
 self_apply() {
@@ -371,6 +384,7 @@ update_self() {
   local rc=0
   log "self: updating the checkout, re-applying dotfiles, and restoring agent adapters"
   self_pull || rc=1
+  sync_private || rc=1
   self_apply || return 1
   apply_contexts || rc=1
   restore_agent_adapters || rc=1
@@ -397,6 +411,7 @@ run_component() {
       # Apply managed files and skill views before updating agent plugins.
       # Each step is fault-tolerant: one failure warns and the rest still run.
       self_pull || record_failure "update: self (pull) reported issues"
+      sync_private || record_failure "update: private checkouts reported issues"
       update_mise || record_failure "update: mise component reported issues"
       run_component casks || record_failure "update: casks component reported issues"
       run_component formulae || record_failure "update: formulae component reported issues"

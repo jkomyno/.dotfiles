@@ -47,6 +47,8 @@ prepare_fixture() {
   cp "${SCRIPT_DIR}/update.sh" "${fixture_root}/repo/scripts/dotfiles/update.sh"
   write_executable "${fixture_root}/repo/scripts/dotfiles/contexts.py" 'import os, sys' \
     'open(os.environ["UPDATE_CHECK_LOG"], "a").write("contexts:%s\n" % (" ".join(sys.argv[1:]) or "apply"))'
+  write_executable "${fixture_root}/repo/scripts/dotfiles/private.sh" '#!/usr/bin/env bash' \
+    'printf "private:%s\n" "${*:-sync}" >>"${UPDATE_CHECK_LOG}"'
   cp "${SCRIPT_DIR}/lib.sh" "${fixture_root}/repo/scripts/dotfiles/lib.sh"
   cp "${SCRIPT_DIR}/nanobrew-version.sh" "${fixture_root}/repo/scripts/dotfiles/nanobrew-version.sh"
 
@@ -95,11 +97,13 @@ assert_before() {
 check_standalone_self() {
   : >"${fixture_log}"
   run_update self
+  assert_before "private:sync" "mise:-C ${fixture_root}/repo bootstrap dotfiles apply --yes"
   assert_before "mise:-C ${fixture_root}/repo bootstrap dotfiles apply --yes" "contexts:apply"
   assert_before "contexts:apply" "agents:install"
 
   : >"${fixture_log}"
   run_update --check self
+  assert_before "private:--check" "mise:-C ${fixture_root}/repo bootstrap dotfiles apply --dry-run"
   assert_before "mise:-C ${fixture_root}/repo bootstrap dotfiles apply --dry-run" "contexts:--plan"
   assert_before "contexts:--plan" "agents:--check"
 }
@@ -107,6 +111,7 @@ check_standalone_self() {
 check_all_order() {
   : >"${fixture_log}"
   run_update all
+  assert_before "private:sync" "contexts:apply"
   assert_before "versions:--sync" "mise:-C ${fixture_root}/repo bootstrap dotfiles apply --yes"
   assert_before "mise:-C ${fixture_root}/repo bootstrap dotfiles apply --yes" "contexts:apply"
   assert_before "contexts:apply" "agents:--update"
@@ -641,6 +646,104 @@ check_skill_pins() (
   grep -Fxq 'local overlay edit' "${private}/local-edit"
 )
 
+# Private checkouts: a readable remote is checked out, an unreadable one is
+# skipped, and the contexts checkout follows origin/main without losing work.
+check_private_checkouts() (
+  local root="${fixture_root}/private" out="${fixture_root}/private.out"
+  local repo="${root}/repo" contexts_remote="${root}/contexts.git" skills_remote="${root}/skills"
+  local editor="${root}/editor" contexts="${root}/repo/vendor/dotfiles-private"
+  local skills="${root}/repo/vendor/skills-private" pin tip edited
+
+  export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ALLOW_PROTOCOL=file
+  export GIT_AUTHOR_NAME='Private fixture' GIT_AUTHOR_EMAIL='fixture@example.invalid'
+  export GIT_COMMITTER_NAME="${GIT_AUTHOR_NAME}" GIT_COMMITTER_EMAIL="${GIT_AUTHOR_EMAIL}"
+  publish() {
+    printf '%s\n' "$1" >"${editor}/contexts.toml"
+    git -C "${editor}" commit --quiet -am "$1"
+    git -C "${editor}" push --quiet origin main
+    git -C "${editor}" rev-parse HEAD
+  }
+  run_private() {
+    env -u MISE_INSTALL_PATH -u DOTFILES_CONTEXTS_FILE HOME="${fixture_home}" DOTFILES="${repo}" PATH=/usr/bin:/bin \
+      /bin/bash "${repo}/scripts/dotfiles/private.sh" "$@" >"${out}" 2>&1 || {
+      cat "${out}" >&2
+      error "private.sh failed"
+      return 1
+    }
+  }
+  expect_head() {
+    [[ "$(git -C "$1" rev-parse HEAD)" == "$2" ]] || {
+      cat "${out}" >&2
+      error "private: $3"
+      return 1
+    }
+  }
+
+  mkdir -p "${root}"
+  git init --quiet --bare --initial-branch=main "${contexts_remote}"
+  git clone --quiet "${contexts_remote}" "${editor}" 2>/dev/null
+  git -C "${editor}" checkout --quiet -b main
+  printf 'first\n' >"${editor}/contexts.toml"
+  git -C "${editor}" add contexts.toml
+  git -C "${editor}" commit --quiet -m first
+  git -C "${editor}" push --quiet origin main
+  git init --quiet --initial-branch=main "${skills_remote}"
+  git -C "${skills_remote}" commit --quiet --allow-empty -m 'Pinned skills'
+  pin="$(git -C "${skills_remote}" rev-parse HEAD)"
+
+  git init --quiet --initial-branch=main "${repo}"
+  mkdir -p "${repo}/scripts/dotfiles" "${repo}/target/home/.config/mise"
+  cp "${SCRIPT_DIR}"/{private,lib,nanobrew-version}.sh "${repo}/scripts/dotfiles/"
+  cp "${DOTFILES_MISE_DIR}/dotfiles-profile.sh" "${repo}/target/home/.config/mise/"
+  git -C "${repo}" submodule add --quiet "${contexts_remote}" vendor/dotfiles-private
+  git -C "${repo}" submodule add --quiet "${skills_remote}" vendor/skills-private
+  git -C "${repo}" config -f .gitmodules submodule.vendor/dotfiles-private.branch main
+  git -C "${repo}" config -f .gitmodules submodule.vendor/dotfiles-private.update none
+  git -C "${repo}" config -f .gitmodules submodule.vendor/dotfiles-private.ignore all
+  git -C "${repo}" config -f .gitmodules submodule.vendor/skills-private.update none
+  git -C "${repo}" config -f .gitmodules submodule.vendor/skills-private.url "${root}/missing.git"
+  git -C "${repo}" add --all
+  git -C "${repo}" commit --quiet -m 'Pin the private checkouts'
+  git -C "${repo}" submodule deinit --quiet --all
+  rm -rf "${repo}/.git/modules"
+  git -C "${skills_remote}" commit --quiet --allow-empty -m 'Unpinned skills'
+
+  tip="$(publish second)"
+  run_private
+  grep -qF "info: private: ${root}/missing.git is not readable without a prompt; skipping vendor/skills-private" "${out}"
+  [[ ! -e "${skills}/.git" ]]
+  expect_head "${contexts}" "${tip}" "a first checkout follows origin/main, not the pinned pointer"
+  [[ "$(git -C "${contexts}" symbolic-ref --short HEAD)" == main ]]
+
+  git -C "${repo}" config -f .gitmodules submodule.vendor/skills-private.url "${skills_remote}"
+  run_private
+  expect_head "${skills}" "${pin}" "the skills overlay checks out its pinned pointer"
+  git -C "${repo}" checkout --quiet .gitmodules
+
+  tip="$(publish third)"
+  run_private
+  expect_head "${contexts}" "${tip}" "a clean checkout fast-forwards to origin/main"
+  [[ -z "$(git -C "${repo}" status --porcelain)" ]]
+
+  publish fourth >/dev/null
+  run_private --check
+  expect_head "${contexts}" "${tip}" "the preview moved the checkout"
+  [[ "$(git -C "${contexts}" rev-parse origin/main)" == "${tip}" ]]
+  grep -qF "vendor/dotfiles-private would follow origin/main" "${out}"
+
+  printf 'local edit\n' >"${contexts}/contexts.toml"
+  run_private
+  grep -qF "warn: private: vendor/dotfiles-private has uncommitted changes" "${out}"
+  expect_head "${contexts}" "${tip}" "a dirty checkout moved"
+  grep -Fxq 'local edit' "${contexts}/contexts.toml"
+
+  git -C "${contexts}" commit --quiet -am 'Unpublished context'
+  edited="$(git -C "${contexts}" rev-parse HEAD)"
+  run_private
+  grep -qF "warn: private: vendor/dotfiles-private has commits origin/main lacks" "${out}"
+  expect_head "${contexts}" "${edited}" "an unpublished commit was dropped"
+)
+
 check_agent_homes() {
   local agent_root="${fixture_root}/homes-root" jq_dir
   jq_dir="$(dirname -- "$(command -v jq)")"
@@ -691,6 +794,7 @@ main() {
   check_formula_install
   check_staged_mise_env
   check_skill_pins
+  check_private_checkouts
   info "update flow preserves adapter ordering and skill pins and propagates failures"
 }
 

@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
         with:
-          # vendor/skills only; vendor/skills-private is update = none.
+          # vendor/skills only; the private submodules are update = none.
           submodules: true
 
       # Use the repo's own bootstrap installer so CI exercises the same

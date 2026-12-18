@@ -12,6 +12,7 @@ expected_tasks=(
   "install:common:git"
   "install:common:git-signing"
   "install:common:mise"
+  "install:common:private"
   "install:common:rust-cache"
   "install:common:ssh"
   "install:linux:login-shell"

@@ -5,3 +5,9 @@
 	path = vendor/skills-private
 	url = https://github.com/jkomyno/skills-private.git
 	update = none
+[submodule "vendor/dotfiles-private"]
+	path = vendor/dotfiles-private
+	url = https://github.com/jkomyno/dotfiles-private.git
+	branch = main
+	update = none
+	ignore = all

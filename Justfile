@@ -87,10 +87,13 @@ auth-check:
 codex-review base="main":
     @scripts/dotfiles/codex-review-loop.sh --base "{{base}}"
 
-# Opt this machine into the private skills overlay, then recompose the skill views.
-skills-private:
-    @git submodule update --init --checkout vendor/skills-private
+# Check out the private skills and work contexts when GitHub access allows it, then apply contexts and recompose the skill views.
+private:
+    @bash scripts/dotfiles/private.sh
+    @python3 -Bs scripts/dotfiles/contexts.py
     @bash scripts/dotfiles/claude-skill-links.sh
+
+alias skills-private := private
 
 # Benchmark interactive shell startup. Override with: just benchmark-shell zsh 20
 benchmark-shell shell="zsh" runs="10":

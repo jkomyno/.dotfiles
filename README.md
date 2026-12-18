@@ -127,12 +127,13 @@ A profile selects bundles. Every profile includes `essentials`. Add `web`, `go`,
 | 15 | `install:common:git` | macOS, Linux | `full`, or `DOTFILES_MIGRATE_IDENTITY=1` | stops setup | Migrate legacy Git dotfiles to XDG paths |
 | 16 | `install:common:git-signing` | macOS, Linux | `full`, or `DOTFILES_MIGRATE_IDENTITY=1` | stops setup | Generate Git SSH signing config from local public key state |
 | 17 | `install:common:gh` | macOS, Linux | `full`, or `DOTFILES_MIGRATE_IDENTITY=1` | stops setup | Sign in to GitHub, then set the Git identity, SSH keys, and gh extensions |
-| 18 | `install:common:contexts` | macOS, Linux | every profile | stops setup | Apply machine-local work contexts: mise env, Git identity and agent homes |
-| 19 | `install:common:claude` | macOS, Linux | every profile | warns, continues | Install the Claude Code CLI when it is missing |
-| 20 | `install:common:agents` | macOS, Linux | every profile | warns, continues | Register coding-agent marketplaces and install enabled plugins |
-| 21 | `install:common:vscode-extensions` | macOS, Linux | `full` | warns, continues | Install managed VS Code extensions when they are missing |
-| 22 | `install:macos:defaults` | macOS | `full` | stops setup | Apply managed macOS defaults |
-| 23 | `install:macos:fairy-cursor` | macOS | every profile | stops setup | Install Fairy Cursor on macOS 26 and newer |
+| 18 | `install:common:private` | macOS, Linux | every profile | warns, continues | Check out the private skills and work contexts when GitHub access allows it |
+| 19 | `install:common:contexts` | macOS, Linux | every profile | stops setup | Apply machine-local work contexts: mise env, Git identity and agent homes |
+| 20 | `install:common:claude` | macOS, Linux | every profile | warns, continues | Install the Claude Code CLI when it is missing |
+| 21 | `install:common:agents` | macOS, Linux | every profile | warns, continues | Register coding-agent marketplaces and install enabled plugins |
+| 22 | `install:common:vscode-extensions` | macOS, Linux | `full` | warns, continues | Install managed VS Code extensions when they are missing |
+| 23 | `install:macos:defaults` | macOS | `full` | stops setup | Apply managed macOS defaults |
+| 24 | `install:macos:fairy-cursor` | macOS | every profile | stops setup | Install Fairy Cursor on macOS 26 and newer |
 <!-- inventory:setup:end -->
 
 ### Command-line tools and runtimes
@@ -764,6 +765,7 @@ Repeatable operator tasks live in the root [`Justfile`](./Justfile). After `setu
 | `just packages` |  | Validate and report macOS package bundle ownership. |
 | `just plugins-check` |  | Report configured vs installed coding-agent plugins without changing anything. |
 | `just plugins-install` |  | Register managed coding-agent marketplaces and install enabled plugins (idempotent). |
+| `just private` |  | Check out the private skills and work contexts when GitHub access allows it, then apply contexts and recompose the skill views. |
 | `just prune-tools` | `*args` | Preview obsolete managed tool versions. Pass --apply to remove them. |
 | `just readme` | `*args` | Render the generated README tables. Report drift without writing: just readme --check |
 | `just rust-cache` | `*args` | Manage periodic Rust target cleanup. Preview: just rust-cache --dry-run. Run now: --run. |
@@ -771,7 +773,6 @@ Repeatable operator tasks live in the root [`Justfile`](./Justfile). After `setu
 | `just services-check` |  | Validate Linux user-service units and lifecycle handling without changing the real manager. |
 | `just setup-plan` | `*args` | Print the staged mise setup order without running installers. |
 | `just setup-smoke` |  | Run the safe staged setup subset against a temporary HOME. |
-| `just skills-private` |  | Opt this machine into the private skills overlay, then recompose the skill views. |
 | `just status` |  | Show source git status. |
 | `just tailscale` | `*args` | Install the tailscaled system daemon and guide joining the tailnet (also part of staged setup). |
 | `just tasks-check` |  | Validate mise task wrappers without running installers. |
@@ -836,7 +837,7 @@ One command updates every managed layer, or just one component. `just update-che
 | `just update skills` | Move the skills corpus submodules to origin/main and recompose the skill views. |
 | `just update codex` | Upgrade just the Codex CLI via mise (subset of `mise`). |
 | `just update pi` | Upgrade just the pi coding agent via mise (subset of `mise`). |
-| `just update self` | Pull, re-apply mise bootstrap dotfiles and work contexts, then restore agent adapters. |
+| `just update self` | Pull, follow the private checkouts, re-apply dotfiles and work contexts, then restore agent adapters. |
 <!-- inventory:update:end -->
 
 Like every recipe, the updater is backed by a plain script so a machine without
