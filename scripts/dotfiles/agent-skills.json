@@ -4,7 +4,8 @@
   "essentials": [
     "pstack",
     "bro",
-    "potetomode"
+    "potetomode",
+    "portless"
   ],
   "web": [],
   "go": [],
