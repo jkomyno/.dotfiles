@@ -7,7 +7,7 @@
 # each declared plugin, so a fresh machine ends up with the plugins this repo
 # expects.
 #
-# Each work context in ~/.config/dotfiles/contexts.toml has its own Claude Code
+# Each work context (see scripts/dotfiles/contexts.py) has its own Claude Code
 # and Codex homes. The sync runs once per home, with CLAUDE_CONFIG_DIR and
 # CODEX_HOME pointing at it, and with that context's plugin selection.
 #
@@ -432,7 +432,7 @@ main() {
   local homes name claude_home codex_home index
   local -a names=() claude_homes=() codex_homes=()
   homes="$(python3 -Bs "${CONTEXTS}" homes)" || {
-    warn "could not read the work contexts; fix ~/.config/dotfiles/contexts.toml"
+    warn "could not read the work contexts; fix the file that 'just context source' names"
     FAILURES=$((FAILURES + 1))
     report_failures
     return 1

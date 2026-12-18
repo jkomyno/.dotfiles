@@ -1,8 +1,7 @@
 # ~/.config/git/config-composio
 #
-# Composio-specific identity. A machine-local work context includes it inside
-# its root, next to the generated signing file, in
-# ~/.config/dotfiles/contexts.toml:
+# Composio-specific identity. A work context includes it inside
+# its root, next to the generated signing file, in contexts.toml:
 #   git_config = ["~/.config/git/config-composio", "~/.config/git/config-composio-signing"]
 # Listing both keeps every include unnested, which git-twig needs to create
 # worktrees natively.

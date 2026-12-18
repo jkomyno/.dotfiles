@@ -60,6 +60,7 @@ run_mise_dotfiles() {
   env HOME="${check_home}" XDG_CONFIG_HOME="${check_home}/.config" \
     XDG_STATE_HOME="${check_home}/.local/state" XDG_CACHE_HOME="${check_home}/.cache" \
     XDG_DATA_HOME="${check_home}/.local/share" DOTFILES_SELECTION=full \
+    DOTFILES_CONTEXTS_FILE="${check_home}/.config/dotfiles/contexts.toml" \
     "${SCRIPT_DIR}/dotfiles.sh" "$@"
 }
 
@@ -196,6 +197,7 @@ run_claude_skill_links() {
   env \
     HOME="${target_home}" \
     DOTFILES="${DOTFILES_ROOT}" DOTFILES_SELECTION=full \
+    DOTFILES_CONTEXTS_FILE="${target_home}/.config/dotfiles/contexts.toml" \
     bash "${SCRIPT_DIR}/claude-skill-links.sh" "$@"
 }
 

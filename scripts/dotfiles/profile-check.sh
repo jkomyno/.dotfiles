@@ -179,4 +179,5 @@ MISE_LOCKED=1 MISE_AUTO_INSTALL=0 MISE_NOT_FOUND_AUTO_INSTALL=0 MISE_EXEC_AUTO_I
 
 MISE_LOCKED=1 MISE_AUTO_INSTALL=0 MISE_NOT_FOUND_AUTO_INSTALL=0 MISE_EXEC_AUTO_INSTALL=0 \
   HOME="${tmp}/home" XDG_CONFIG_HOME="${tmp}/home/.config" XDG_CACHE_HOME="${tmp}/cache" \
-  XDG_STATE_HOME="${tmp}/state" XDG_DATA_HOME="${tmp}/data" check_profiles
+  XDG_STATE_HOME="${tmp}/state" XDG_DATA_HOME="${tmp}/data" \
+  DOTFILES_CONTEXTS_FILE="${tmp}/home/.config/dotfiles/contexts.toml" check_profiles

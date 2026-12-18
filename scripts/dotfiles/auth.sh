@@ -24,7 +24,7 @@
 # already falls back to a paste-a-code prompt when the localhost callback is
 # unreachable, which is exactly what SSH needs. gh uses a device code regardless.
 #
-# Work contexts: each context in ~/.config/dotfiles/contexts.toml has its own
+# Work contexts: each context (see scripts/dotfiles/contexts.py) has its own
 # Claude Code and Codex homes, so codex and claude sign in once per home. A new
 # context needs `just auth` before its first use.
 #

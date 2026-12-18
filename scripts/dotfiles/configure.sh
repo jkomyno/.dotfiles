@@ -16,7 +16,19 @@ CONFIGURE_BUNDLES=()
 CONFIGURE_ANSWER=""
 CONFIGURE_STAGED=""
 
-configure_contexts_file() { printf '%s/.config/dotfiles/contexts.toml\n' "${HOME}"; }
+CONFIGURE_PRIVATE_FILE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)/vendor/dotfiles-private/contexts.toml"
+
+# The contexts file in use, by the precedence of active_source in contexts.py,
+# which needs Python this script cannot assume. configure-check.sh compares them.
+configure_contexts_file() {
+  if [[ -n "${DOTFILES_CONTEXTS_FILE:-}" ]]; then
+    printf '%s\n' "${DOTFILES_CONTEXTS_FILE/#\~/${HOME}}"
+  elif [[ -f "${CONFIGURE_PRIVATE_FILE}" ]]; then
+    printf '%s\n' "${CONFIGURE_PRIVATE_FILE}"
+  else
+    printf '%s/.config/dotfiles/contexts.toml\n' "${HOME}"
+  fi
+}
 
 # Questions need a terminal outside CI, or the test input file.
 configure_available() {
@@ -143,7 +155,7 @@ configure_contexts() {
   names="${names% }"
   configure_line "│"
   configure_line "│  Work contexts give a folder its own agent skills, plugins and Git identity."
-  configure_line "│  Existing: ${names:-none}"
+  configure_line "│  Existing in ${file}: ${names:-none}"
   while :; do
     configure_yes_no "Add a work context?" no || return
     [[ "${CONFIGURE_ANSWER}" == yes ]] || return 0
@@ -202,6 +214,13 @@ configure_commit() {
     mkdir -p "${dir}" &&
       cp "${CONFIGURE_STAGED}" "${dir}/.contexts.toml.tmp" &&
       mv -f "${dir}/.contexts.toml.tmp" "${file}" || return 1
+    if [[ "${file}" == "${CONFIGURE_PRIVATE_FILE}" ]]; then
+      dir="$(printf '%q' "${dir}")"
+      configure_line "│  Publish the new contexts from the private checkout:"
+      configure_line "│    git -C ${dir} add contexts.toml"
+      configure_line "│    git -C ${dir} commit -m 'feat(contexts): update work contexts'"
+      configure_line "│    git -C ${dir} push origin HEAD:main"
+    fi
   fi
   configure_done "Applying."
 }

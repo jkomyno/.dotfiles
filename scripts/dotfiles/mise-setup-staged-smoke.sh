@@ -97,6 +97,7 @@ run_safe_staged_subset() (
   export -f gh
   DOTFILES_SKIP_GH_LOGIN=1 DOTFILES_SELECTION=full MISE_LOCKED=1 MISE_AUTO_INSTALL=0 MISE_NOT_FOUND_AUTO_INSTALL=0 MISE_EXEC_AUTO_INSTALL=0 \
     HOME="${smoke_home}" \
+    DOTFILES_CONTEXTS_FILE="${smoke_home}/.config/dotfiles/contexts.toml" \
     XDG_CACHE_HOME="${smoke_home}/.cache" \
     XDG_CONFIG_HOME="${smoke_home}/.config" \
     XDG_DATA_HOME="${smoke_home}/.local/share" \

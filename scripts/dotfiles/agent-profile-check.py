@@ -24,7 +24,8 @@ def check(home):
     aws.chmod(0o755)
 
     def run(profile, *options, ok=True):
-        env = dict(os.environ, HOME=str(home), DOTFILES_SELECTION=profile, DOTFILES_SKILLS_OVERLAY="")
+        env = dict(os.environ, HOME=str(home), DOTFILES_SELECTION=profile, DOTFILES_SKILLS_OVERLAY="",
+                   DOTFILES_CONTEXTS_FILE=str(home / ".config/dotfiles/contexts.toml"))
         env["PATH"] = os.pathsep.join((str(aws.parent), env["PATH"]))
         result = subprocess.run(["bash", str(HERE / "claude-skill-links.sh"), *options],
                                 capture_output=True, text=True, env=env)
@@ -109,12 +110,12 @@ def check(home):
 
 
 def isolated(home, **extra):
-    """An environment whose HOME and XDG state (mise trust included) live under HOME."""
+    """An environment whose HOME, XDG state (mise trust included) and contexts file live under HOME."""
     env = {k: v for k, v in os.environ.items()
            if k not in ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "DOTFILES_CONTEXT", "GIT_CONFIG_GLOBAL")}
     env.update(HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"), XDG_STATE_HOME=str(home / ".local/state"),
                XDG_DATA_HOME=str(home / ".local/share"), XDG_CACHE_HOME=str(home / ".cache"),
-               GIT_CONFIG_NOSYSTEM="1", **extra)
+               GIT_CONFIG_NOSYSTEM="1", DOTFILES_CONTEXTS_FILE=str(home / ".config/dotfiles/contexts.toml"), **extra)
     return env
 
 
@@ -243,6 +244,59 @@ def check_context_files(home):
     assert repo.is_dir(), "removing a context keeps its folder"
 
 
+def check_context_sources(tmp):
+    """DOTFILES_CONTEXTS_FILE wins over the private checkout, which wins over the local file."""
+    repo, home = tmp / "repo", tmp / "home"
+    for relative in ("scripts/dotfiles/contexts.py", "scripts/dotfiles/configure.sh",
+                     "target/home/.config/mise/dotfiles-profile.sh"):
+        write(repo / relative, (HERE.parents[1] / relative).read_text())
+    env = {k: v for k, v in isolated(home).items() if k != "DOTFILES_CONTEXTS_FILE"}
+    local, private, chosen = (home / ".config/dotfiles/contexts.toml",
+                              repo / "vendor/dotfiles-private/contexts.toml", tmp / "chosen.toml")
+
+    def run(*args, **extra):
+        result = subprocess.run([sys.executable, "-B", str(repo / "scripts/dotfiles/contexts.py"), *args],
+                                capture_output=True, text=True, env=dict(env, **extra))
+        assert result.returncode == 0, result.stderr
+        return result
+
+    def source(**extra):
+        fields = dict(line.split("\t") for line in run("source", **extra).stdout.splitlines())
+        picker = subprocess.run(["bash", "-c", 'source "$1"; configure_contexts_file', "-",
+                                 str(repo / "scripts/dotfiles/configure.sh")],
+                                capture_output=True, text=True, env=dict(env, **extra), check=True)
+        assert picker.stdout.strip() == fields["file"], ("the setup picker disagrees", picker.stdout, fields)
+        return fields
+
+    def names(**extra):
+        return [line.split("\t")[0] for line in run("homes", **extra).stdout.splitlines()]
+
+    assert source() == {"file": str(local), "kind": "local"}
+    write(local, '[contexts.acme]\nroot = "~/work/acme"\n')
+    assert names() == ["personal", "acme"]
+    write(private, '[contexts.beta]\nroot = "~/work/beta"\n')
+    assert source() == {"file": str(private), "kind": "private", "shadowed": str(local)}
+    assert names() == ["personal", "beta"], "the private checkout shadows the local file"
+    assert run("which", str(home / "work/beta/repo")).stdout.splitlines()[-1] == f"source\t{private}"
+    planned = run("--plan").stderr
+    assert "(private)" in planned and "ignored ~/.config/dotfiles/contexts.toml" in planned, planned
+    added = run("add", "gamma", "~/work/gamma").stderr
+    assert f"git -C {private.parent} push origin HEAD:main" in added, added
+    assert "[contexts.gamma]" in private.read_text() and "gamma" not in local.read_text()
+    answers = tmp / "answers"
+    answers.write_text("y\ndelta\n\n\nn\n")
+    picked = subprocess.run(["bash", "-c", 'source "$1"; exec 8<"$2"; configure_contexts && configure_commit',
+                             "-", str(repo / "scripts/dotfiles/configure.sh"), str(answers)],
+                            capture_output=True, text=True, env=dict(env, DOTFILES_CONFIGURE_INPUT=str(answers)))
+    assert picked.returncode == 0, picked.stderr
+    assert "[contexts.delta]" in private.read_text() and "push origin HEAD:main" in picked.stderr, picked.stderr
+    write(chosen, '[contexts.zeta]\nroot = "~/work/zeta"\n')
+    assert source(DOTFILES_CONTEXTS_FILE=str(chosen)) == {"file": str(chosen), "kind": "env"}
+    assert names(DOTFILES_CONTEXTS_FILE=str(chosen)) == ["personal", "zeta"]
+    private.unlink()
+    assert source() == {"file": str(local), "kind": "local"} and names() == ["personal", "acme"]
+
+
 def corpus_path_dirs():
     """A PATH holding Python 3.11+ for the corpus but no niche skill CLIs."""
     found = sys.executable if sys.version_info >= (3, 11) else next(
@@ -334,4 +388,6 @@ if __name__ == "__main__":
         check_resolver(Path(tmp))
     with tempfile.TemporaryDirectory() as tmp:
         check_context_files(Path(tmp))
+    with tempfile.TemporaryDirectory() as tmp:
+        check_context_sources(Path(tmp).resolve())
     print("Agent profile migration passed")

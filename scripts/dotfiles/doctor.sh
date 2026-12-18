@@ -203,7 +203,16 @@ check_readme_inventory() {
 
 check_contexts() {
   # Work contexts are machine-local, so drift is a warning to re-apply, never a failure.
-  local output homes name claude_home codex_home
+  local output homes name claude_home codex_home key value
+  local -a src=()
+  output="$(python3 -Bs "${SCRIPT_DIR}/contexts.py" source)" || output=""
+  while IFS=$'\t' read -r key value; do
+    case "${key}" in
+      file | kind) src+=("${value}") ;;
+      shadowed) soft_fail "${value} is ignored because the private checkout has contexts.toml; move what it adds there, then delete it" ;;
+    esac
+  done <<<"${output}"
+  if [[ ${#src[@]} == 2 ]]; then pass "work contexts come from ${src[0]} (${src[1]})"; fi
   if output="$(python3 -Bs "${SCRIPT_DIR}/contexts.py" --check 2>&1)"; then
     pass "work contexts are applied and trusted"
   else

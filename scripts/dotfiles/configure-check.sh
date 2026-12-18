@@ -17,6 +17,7 @@ staged() {
   mkdir -p "${home}"
   env HOME="${home}" XDG_CONFIG_HOME="${home}/.config" XDG_STATE_HOME="${home}/.local/state" \
     XDG_DATA_HOME="${home}/.local/share" XDG_CACHE_HOME="${home}/.cache" \
+    DOTFILES_CONTEXTS_FILE="${home}/.config/dotfiles/contexts.toml" \
     ${answers:+DOTFILES_CONFIGURE_INPUT="${answers}"} \
     /bin/bash "${SCRIPT_DIR}/mise-setup-staged.sh" "$@" </dev/null >"${tmp}/out" 2>&1
 }

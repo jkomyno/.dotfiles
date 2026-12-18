@@ -53,6 +53,7 @@ make_home() {
   unset CODEX_HOME CLAUDE_CONFIG_DIR DOTFILES_CONTEXT GIT_CONFIG_GLOBAL GIT_DIR GIT_WORK_TREE \
     GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL TWIG_TRACE
   export HOME XDG_CONFIG_HOME="${HOME}/.config" XDG_STATE_HOME="${HOME}/.local/state" \
+    DOTFILES_CONTEXTS_FILE="${HOME}/.config/dotfiles/contexts.toml" \
     XDG_DATA_HOME="${HOME}/.local/share" XDG_CACHE_HOME="${HOME}/.cache" GIT_CONFIG_NOSYSTEM=1 \
     PATH="${check_root}/bin:$(dirname "$(mise_bin)"):${PATH}"
   make_acme_context
