@@ -89,13 +89,13 @@ The root [`setup.sh`](./setup.sh) is intentionally small:
 4. Installs or finds the pinned standalone `mise` binary.
 5. Runs the staged mise setup order from `scripts/dotfiles/mise-setup-staged.sh`.
 
-The staged setup starts with platform prerequisites, generates an SSH key, applies the platform-specific mise dotfile profile, sets the Linux login shell, installs the complete mise toolchain, starts the paseo user service, and runs the shared Git and agent setup. macOS then completes its existing nanobrew, Tailscale, and defaults work. Linux skips those macOS-only steps.
+The staged setup starts with platform prerequisites, generates an SSH key, applies the platform-specific mise dotfile profile, sets the Linux login shell, installs the complete mise toolchain, starts the paseo user service, and runs the shared Git and agent setup. In the full profile the Git setup signs in to GitHub when a terminal is attached, then sets the Git identity and uploads the SSH key. macOS then completes its existing nanobrew, Tailscale, and defaults work; the nanobrew step runs `sudo nb init` when the `/opt/nb` link that relocated bottles need is missing. Linux skips those macOS-only steps.
 
 On Linux, `apt` owns OS prerequisites such as zsh, system Python 3 for the bootstrap helpers, build libraries, SSH, and `trash-cli`. Mise owns development runtimes and portable CLI tools, including `fish`, `ffmpeg`, and `ttyd`. If you skip the Linux package step, provide its prerequisites yourself. Desktop Linux configuration, GUI application installation, Tailscale provisioning, and package managers other than Debian `apt` are outside this repository's scope.
 
 ## Authentication
 
-Setup never stores CLI credentials: `gh` keeps its token in the system keyring, while `codex` and `claude` use browser OAuth tied to a subscription. None of that belongs in a git checkout, so signing in is the one manual step after provisioning. [`scripts/dotfiles/auth.sh`](./scripts/dotfiles/auth.sh) drives it:
+Setup never stores CLI credentials: `gh` keeps its token in the system keyring, while `codex` and `claude` use browser OAuth tied to a subscription. None of that belongs in a git checkout, so signing in happens on each machine. Setup signs in to `gh` itself when it runs in a terminal (skip with `DOTFILES_SKIP_GH_LOGIN=1`). [`scripts/dotfiles/auth.sh`](./scripts/dotfiles/auth.sh) covers `codex`, `claude`, and a `gh` sign-in that was skipped:
 
 ```sh
 just auth          # log in to gh, codex, and claude (skips any already authenticated)
@@ -202,7 +202,7 @@ Shell scripts live in three trees, and each tree has one job:
 
 [`target/home/.config/mise/config.toml`](./target/home/.config/mise/config.toml) is the shared source of truth for language runtimes and command-line development tools, including the prebuilt Conda ffmpeg package. [`config.linux.toml`](./target/home/.config/mise/config.linux.toml) adds Linux-only fish and ttyd tools. The staged setup uses the profile-aware dotfiles helper to expose the active profile under `~/.config/mise/`.
 
-Git and GitHub configuration lives under [`target/home/.config/git`](./target/home/.config/git) and [`target/home/.config/gh/config.yml`](./target/home/.config/gh/config.yml). GitHub CLI authentication state is intentionally not tracked; `gh` stores tokens in the system credential store and `~/.config/gh/hosts.yml`. Bootstrap generates an Ed25519 SSH key when no keypair exists, and the GitHub setup script uploads the public key as a signing key once `gh` is authenticated.
+Git and GitHub configuration lives under [`target/home/.config/git`](./target/home/.config/git) and [`target/home/.config/gh/config.yml`](./target/home/.config/gh/config.yml). GitHub CLI authentication state is intentionally not tracked; `gh` stores tokens in the system credential store and `~/.config/gh/hosts.yml`. The commit identity is not tracked either: the tracked Git config sets `user.useConfigOnly` and includes the unmanaged `~/.config/git/config.local`, which the GitHub setup script fills in from the signed-in account when the machine has no identity. Bootstrap generates an Ed25519 SSH key labelled `user@host` when no keypair exists (override with `SSH_KEY_COMMENT`), and the GitHub setup script uploads the public key for authentication and signing once `gh` is signed in.
 
 [`install/macos/common/nanobrew-casks.Brewfile`](./install/macos/common/nanobrew-casks.Brewfile) owns GUI apps and fonts. [`install/macos/common/nanobrew-formulae.Brewfile`](./install/macos/common/nanobrew-formulae.Brewfile) should stay empty unless a required package has no practical mise backend.
 
@@ -397,7 +397,9 @@ Like every recipe, the updater is backed by a plain script so a machine without
 The default `all` run pulls the checkout first, updates tools and apps, moves the
 skills submodules, then applies dotfiles and restores agent plugins. The `self`
 component runs only the pull, apply, and agent-adapter steps. Mise refuses to
-overwrite existing whole-file targets without `--force`.
+overwrite existing whole-file targets without `--force`. The one exception is
+the default `config.fish` that fish writes on its first run, which the apply
+step replaces.
 
 To pull repo changes on an already-provisioned machine:
 
