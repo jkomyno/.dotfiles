@@ -1,7 +1,8 @@
 # ~/.config/git/config-composio
 #
-# Composio-specific identity for repositories under ~/work/composio/. Included
-# by ~/.config/git/config through includeIf.
+# Composio-specific identity. A machine-local work context includes it inside
+# its root: git_config = "~/.config/git/config-composio" in
+# ~/.config/dotfiles/contexts.toml.
 
 [user]
 	email = alberto@composio.dev

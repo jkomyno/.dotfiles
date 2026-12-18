@@ -158,7 +158,11 @@ def check_context_files(home):
     mise = shutil.which("mise")
     assert mise, "mise is required to check context trust"
     script = HERE / "contexts.py"
-    env = isolated(home, GIT_CONFIG_GLOBAL=str(home / ".config/git/contexts.gitconfig"))
+    env = isolated(home)
+    git_config = home / ".config/git/config"
+    git_config.parent.mkdir(parents=True)
+    shutil.copy(HERE.parents[1] / "target/home/.config/git/config", git_config)
+    (git_config.parent / "config.local").write_text("[user]\n\temail = me@personal.example\n")
 
     def run(*args, ok=True, cwd=None):
         result = subprocess.run([sys.executable, "-B", str(script), *args], capture_output=True,
@@ -191,7 +195,8 @@ def check_context_files(home):
     def mise_env(path):
         return subprocess.run([mise, "env"], cwd=path, capture_output=True, text=True, env=env).stdout
 
-    assert email(repo) == "me@acme.example" and email(sibling) == ""
+    assert email(repo) == "me@acme.example", "the context identity wins over config.local"
+    assert email(sibling) == "me@personal.example"
     assert f"CLAUDE_CONFIG_DIR={home}/.claude-acme" in mise_env(repo)
     assert "DOTFILES_CONTEXT=acme" in mise_env(repo) and "DOTFILES_CONTEXT" not in mise_env(sibling)
     assert run("which", cwd=repo).stdout.splitlines()[0] == "context\tacme"

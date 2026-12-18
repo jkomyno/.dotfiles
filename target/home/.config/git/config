@@ -105,5 +105,8 @@
 [include]
 	path = ~/.config/git/config.local
 
-[includeIf "gitdir:~/work/composio/"]
-	path = ~/.config/git/config-composio
+# Per-folder work identities, generated from the machine-local
+# ~/.config/dotfiles/contexts.toml by scripts/dotfiles/contexts.py. Keep this
+# include last so a context's identity wins over config.local inside its root.
+[include]
+	path = ~/.config/git/contexts.gitconfig
