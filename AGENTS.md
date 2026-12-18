@@ -10,9 +10,10 @@
 
 - `README.md` explains the intended dotfiles layout and setup assumptions.
 - Agent skills come from the `vendor/skills` submodule (public jkomyno/skills) and the optional `vendor/skills-private` overlay. `scripts/dotfiles/claude-skill-links.sh` composes them into `~/.agents/skills` and `~/.claude/skills`. Edit skills in those repositories, never here or in `$HOME`.
+- `scripts/dotfiles/private.sh` (`just private`, the `install:common:private` setup step) checks out the optional private submodules only when GitHub serves them without a prompt, and skips them otherwise, so the repository works without access to them.
 - `scripts/dotfiles/agent-skills.json` maps each bundle to the niche skills it composes even when their CLI is not on `PATH`. Its `excludedSkills` and `excludedNicheClis` keys drop skills from every composed view.
 - `scripts/dotfiles/compose-skills.py` wraps the corpus composer and applies those exclusions; `agent-profile.py` calls it.
-- `scripts/dotfiles/contexts.py` owns machine-local work contexts (`~/.config/dotfiles/contexts.toml`, never tracked). Use the placeholder `acme` in docs, tests and examples; never write a real employer or client name.
+- `scripts/dotfiles/contexts.py` owns work contexts and resolves their file for every caller: `DOTFILES_CONTEXTS_FILE`, else `vendor/dotfiles-private/contexts.toml` (private jkomyno/dotfiles-private, which follows its `origin/main`), else the machine-local `~/.config/dotfiles/contexts.toml`. Never track contexts here. Checks pin `DOTFILES_CONTEXTS_FILE` to their temporary home. Use the placeholder `acme` in docs, tests and examples; never write a real employer or client name.
 - `target/home/.local/bin/pstack-skill` loads the pinned pstack collection on demand; the corpus's explicit-only `pstack`, `bro`, and `potetomode` skills call it. Both ship in every profile: the command is mapped in `mise.toml` and the skills sit in the `essentials` bundle.
 - `scripts/dotfiles/update.sh` (`just update`) is the single interface for updating every managed layer.
 

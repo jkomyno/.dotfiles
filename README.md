@@ -72,6 +72,15 @@ just doctor
 
 In the `full` profile, setup signs in to GitHub itself when it runs in a terminal. `gh` prints a one-time code and waits for you to confirm it in the browser. Once signed in, setup uploads this machine's SSH key for authentication and signing, and sets the Git identity from your account when the machine has none. Set `DOTFILES_SKIP_GH_LOGIN=1` to skip the sign-in.
 
+A new Mac needs neither an SSH key nor a GitHub sign-in to start. Setup clones this public repository over HTTPS, and in the `full` profile it creates the SSH key before the sign-in uploads it. The private submodules arrive after the sign-in. The `install:common:private` step runs right after `install:common:gh` on every profile. It checks out `vendor/skills-private` and `vendor/dotfiles-private` over HTTPS through the `gh` credential helper in the tracked Git config, and the next steps apply the [work contexts](#work-contexts) from the private checkout. When GitHub will not serve those repositories without a prompt, because `gh` is not signed in or the account has no access, the step logs an info line and setup continues without them. A copy of this repository without the private repositories works the same way. To pick them up after setup:
+
+```sh
+just auth           # sign in to gh if setup did not
+just private        # check out the private repositories, apply contexts, recompose skills
+just update self    # install plugins into the new context homes
+just auth           # sign in to the new context homes
+```
+
 Then sign in to the remaining CLIs. These credentials are never tracked, so setup cannot sign in for you:
 
 ```sh
@@ -465,7 +474,8 @@ Setup and the tools it installs also write these files. None of them is tracked,
 | Path | Written by | Holds | To reset or remove |
 | --- | --- | --- | --- |
 | `~/.config/dotfiles/profile` | `setup.sh` and `just configure` | The profile on the first line, then any extra bundles | `just configure` or `bash setup.sh --profile NAME` replaces it. Without it, setup asks again in a terminal and uses `full` otherwise. |
-| `~/.config/dotfiles/contexts.toml` | `just context add`, the setup questions, or you | The [work contexts](#work-contexts) | Delete a `[contexts.NAME]` table, then run `just context`. |
+| `~/.config/dotfiles/contexts.toml` | `just context add`, the setup questions, or you | The [work contexts](#work-contexts) of a machine without the private contexts checkout. Ignored while `vendor/dotfiles-private/contexts.toml` exists. | Delete a `[contexts.NAME]` table, then run `just context`. |
+| `vendor/skills-private`, `vendor/dotfiles-private` in the checkout | `install:common:private`, `just private` and `just update`, when GitHub serves them | Checkouts of the private skills and the private work contexts | `git submodule deinit vendor/NAME`. Commit and push any changes there first. |
 | `~/.config/dotfiles/contexts.state.json` | `contexts.py` | The files `contexts.py` generated, so it can delete them later | `just context` deletes it once no generated file is left. |
 | `<root>/.config/mise/conf.d/dotfiles-context.toml` | `contexts.py`, which also trusts it in mise | `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `DOTFILES_CONTEXT` for everything under the context's root | Delete the context, then run `just context`. |
 | `~/.config/git/contexts.gitconfig` | `contexts.py` | One `includeIf` per context root and Git file, included last by the tracked Git config | Delete the context, then run `just context`. |
@@ -538,7 +548,13 @@ Coding-agent configuration follows a shared-canonical-plus-adapters layout inspi
 
 ### Work contexts
 
-A work context gives one folder tree its own agent skills, plugins and Git identity. Everything outside every context's folder belongs to the implicit `personal` context, which uses the machine's bundles and the usual `~/.claude` and `~/.codex`. You can have several work contexts at once. They live only in the machine-local, untracked `~/.config/dotfiles/contexts.toml`; without that file nothing changes. For example, with `acme` standing in for an employer:
+A work context gives one folder tree its own agent skills, plugins and Git identity. Everything outside every context's folder belongs to the implicit `personal` context, which uses the machine's bundles and the usual `~/.claude` and `~/.codex`. You can have several work contexts at once. They live in one TOML file outside this public repository, and [`contexts.py`](./scripts/dotfiles/contexts.py) reads the first of these that applies:
+
+1. The file `DOTFILES_CONTEXTS_FILE` names, when it is set.
+2. `vendor/dotfiles-private/contexts.toml`, from the private jkomyno/dotfiles-private repository, when that submodule is checked out. Every machine with access gets the same contexts from GitHub.
+3. The machine-local, untracked `~/.config/dotfiles/contexts.toml`.
+
+Without any of them nothing changes. `just context source` prints the file in use, and `just context which` and `just context --plan` name it too. A local file is ignored while the private one exists, and `just doctor` warns about it. For example, with `acme` standing in for an employer:
 
 ```toml
 [contexts.acme]
@@ -554,8 +570,12 @@ worktrees = ".worktrees"                     # optional worktree root, inside ro
 
 [`claude-skill-links.sh`](./scripts/dotfiles/claude-skill-links.sh) composes each context's Claude Code home from essentials, the context's bundles and its `skills`, and links its `CLAUDE.md`. Codex always reads the shared `~/.agents/skills`, so that view holds every context's skills, and each Codex home's `config.toml` disables the ones its context did not select. Pi and OpenCode read the shared view as is, so they see every context's skills.
 
+`just context add` and the setup questions write to the file in use. When that is the private checkout, they print the `git` commands that commit and push the change there. Nothing is pushed for you, and the push goes over SSH. The checkout follows `origin/main` of the private repository, not the pointer committed here, so a contexts edit never needs a commit in this repository, and `git status` here ignores that pointer. `just update` and `just private` fast-forward the checkout. They leave it alone with a warning while it has uncommitted changes or commits that `origin/main` lacks.
+
 | Task | Command |
 | --- | --- |
+| Check out the private contexts on this machine | `just private` |
+| Show which contexts file is in use | `just context source` |
 | Add a context | `just context add acme ~/work/acme --git-email me@acme.example --bundle web` |
 | Apply contexts, then the agent views and plugins | `just context && just update self` |
 | Sign in to a new context's homes | `just auth` |
@@ -599,7 +619,7 @@ Five general-purpose routers are globally available (`build`, `review`, `write`,
 
 | Task | Command |
 | --- | --- |
-| Use the private overlay on this machine | `just skills-private` |
+| Use the private overlay on this machine | `just private` (old name: `just skills-private`) |
 | Move both submodules to their latest `main` and recompose | `just update skills` (then commit the submodule pointers) |
 | Preview drift without changing anything | `just update-check` |
 | Compose from a working checkout instead of the submodule | `DOTFILES_SKILLS_SOURCE=~/work/me/skills scripts/dotfiles/claude-skill-links.sh` |
@@ -842,10 +862,12 @@ One command updates every managed layer, or just one component. `just update-che
 
 Like every recipe, the updater is backed by a plain script so a machine without
 `just` can run it directly: `bash scripts/dotfiles/update.sh [--check] [component ...]`.
-The default `all` run pulls the checkout and its pinned skills submodules first,
-updates tools and apps, then applies dotfiles and work contexts and restores agent
-plugins. Only `just update skills` moves the submodules to their upstream `main`. The `self`
-component runs only the pull, apply, and agent-adapter steps. Mise refuses to
+The default `all` run pulls the checkout and its pinned skills submodules first.
+It then checks out the private repositories this machine can read and moves
+`vendor/dotfiles-private` to its `origin/main`, updates tools and apps, applies
+dotfiles and work contexts, and restores agent plugins. Only `just update skills`
+moves the skills submodules to their upstream `main`. The `self` component runs
+only the pull, private checkout, apply, and agent-adapter steps. Mise refuses to
 overwrite existing whole-file targets without `--force`. The one exception is
 the default `config.fish` that fish writes on its first run, which the apply
 step replaces.
