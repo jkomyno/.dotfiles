@@ -304,7 +304,7 @@ Tool-specific niche skills appear in a view when their CLI is on `PATH`. [`scrip
 <!-- inventory:skills:start -->
 | Bundle | Niche skills composed even without their CLI |
 | --- | --- |
-| `essentials` | `bro`, `potetomode`, `pstack` |
+| `essentials` | `bro`, `portless`, `potetomode`, `pstack` |
 | `system-engineering` | `lean4`, `proof-skills` |
 | `machine-learning` | `modal-serverless-gpu` |
 
