@@ -159,6 +159,13 @@ set_scutil_name() {
   sudo scutil --set "${key}" "${value}"
 }
 
+# The model this Mac is sold as, such as "MacBook Air", for a name built from --owner.
+mac_model_name() {
+  local model
+  model="$(system_profiler SPHardwareDataType 2>/dev/null | sed -n 's/^ *Model Name: //p' | head -n 1)"
+  printf '%s\n' "${model:-Mac}"
+}
+
 configure_macos_computer_name() {
   [[ "$(uname -s)" == "Darwin" ]] || return 0
 
@@ -183,7 +190,13 @@ configure_macos_computer_name() {
   local local_hostname
   local netbios_name
 
-  computer_name="${DOTFILES_COMPUTER_NAME:-${DEFAULT_DOTFILES_COMPUTER_NAME}}"
+  if [[ -n "${DOTFILES_COMPUTER_NAME:-}" ]]; then
+    computer_name="${DOTFILES_COMPUTER_NAME}"
+  elif [[ -n "${DOTFILES_OWNER_NAME:-}" ]]; then
+    computer_name="${DOTFILES_OWNER_NAME}'s $(mac_model_name)"
+  else
+    computer_name="${DEFAULT_DOTFILES_COMPUTER_NAME}"
+  fi
   local_hostname="${DOTFILES_LOCAL_HOSTNAME:-$(sanitize_local_hostname "${computer_name}")}"
   netbios_name="${DOTFILES_NETBIOS_NAME:-$(sanitize_netbios_name "${local_hostname}")}"
 
@@ -511,18 +524,135 @@ persist_repo_mise_trust() {
   mise trust "${DOTFILES_CHECKOUT_DIR}/mise.toml" >/dev/null 2>&1 || true
 }
 
+# Work contexts from --context, --context-email and --context-bundle, by position.
+CONTEXT_NAMES=()
+CONTEXT_ROOTS=()
+CONTEXT_EMAILS=()
+CONTEXT_BUNDLES=()
+
+context_position() {
+  local i
+  for i in ${CONTEXT_NAMES[@]+"${!CONTEXT_NAMES[@]}"}; do
+    if [[ "${CONTEXT_NAMES[i]}" == "$1" ]]; then
+      printf '%s\n' "${i}"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# NAME=VALUE pairs: check their shape now, before anything is installed.
+# contexts.py validates the whole file again when it applies it.
+collect_contexts() {
+  local catalog pair name value at pattern='^[a-z0-9][a-z0-9-]*$'
+  catalog="$(sed -n 's/^ *local catalog="\(.*\)"$/\1/p' "${DOTFILES_CHECKOUT_DIR}/target/home/.config/mise/dotfiles-profile.sh")"
+  for pair in ${context_args[@]+"${context_args[@]}"}; do
+    name="${pair%%=*}"
+    value="${pair#*=}"
+    if [[ "${pair}" != *=* || ! "${name}" =~ ${pattern} || "${name}" == personal ]]; then
+      die "--context needs NAME=FOLDER, with a name of lowercase letters, digits and dashes other than personal: ${pair}"
+    fi
+    if context_position "${name}" >/dev/null; then die "--context ${name} is given twice"; fi
+    case "${value}" in
+      *'"'* | *'\'* | *'*'* | *'?'* | *'['* | *']'* | *[[:cntrl:]]*) value="" ;;
+      \~/?* | /?*) ;;
+      *) value="" ;;
+    esac
+    [[ -n "${value}" ]] || die "--context ${name} needs a folder under ~/ or an absolute path, without quotes or wildcards"
+    CONTEXT_NAMES+=("${name}")
+    CONTEXT_ROOTS+=("${value}")
+    CONTEXT_EMAILS+=("")
+    CONTEXT_BUNDLES+=("")
+  done
+  for pair in ${context_email_args[@]+"${context_email_args[@]}"}; do
+    name="${pair%%=*}"
+    value="${pair#*=}"
+    at="$(context_position "${name}")" || die "--context-email ${name} has no matching --context ${name}=FOLDER"
+    case "${value}" in
+      *'"'* | *'\'* | *[[:space:]]* | *[[:cntrl:]]*) die "--context-email ${name} needs a plain email address" ;;
+      ?*@?*) ;;
+      *) die "--context-email ${name} needs a plain email address" ;;
+    esac
+    CONTEXT_EMAILS[at]="${value}"
+  done
+  for pair in ${context_bundle_args[@]+"${context_bundle_args[@]}"}; do
+    name="${pair%%=*}"
+    value="${pair#*=}"
+    at="$(context_position "${name}")" || die "--context-bundle ${name} has no matching --context ${name}=FOLDER"
+    case " ${catalog} " in
+      *" ${value} "*) [[ -n "${value}" && "${value}" != *" "* ]] || die "--context-bundle ${name} needs a bundle" ;;
+      *) die "--context-bundle ${name}: unknown bundle '${value}' (use one of: ${catalog})" ;;
+    esac
+    case " ${CONTEXT_BUNDLES[at]} " in
+      *" ${value} "*) ;;
+      *) CONTEXT_BUNDLES[at]="${CONTEXT_BUNDLES[at]:+${CONTEXT_BUNDLES[at]} }${value}" ;;
+    esac
+  done
+}
+
+# Save the --context tables to the machine-local contexts file, replacing any
+# table with the same name. contexts.py reads that file on top of the private
+# one, so these contexts apply on every machine.
+save_contexts() {
+  [[ ${#CONTEXT_NAMES[@]} -gt 0 ]] || return 0
+  local file dir staged i bundle bundles separator
+  file="${DOTFILES_CONTEXTS_FILE:-${HOME}/.config/dotfiles/contexts.toml}"
+  file="${file/#\~/${HOME}}"
+  dir="$(dirname -- "${file}")"
+  mkdir -p "${dir}"
+  staged="$(mktemp "${dir}/.contexts.toml.XXXXXX")"
+  if [[ -f "${file}" ]]; then
+    # Drop the tables being replaced, and blank lines a dropped table leaves behind.
+    awk -v names=" ${CONTEXT_NAMES[*]} " '
+      { line = $0; gsub(/[[:space:]]/, "", line) }
+      line ~ /^\[/ {
+        skip = 0
+        if (line ~ /^\[contexts\.[a-z0-9-]+\]$/) skip = index(names, " " substr(line, 11, length(line) - 11) " ") > 0
+      }
+      skip { next }
+      /^[[:space:]]*$/ { blank = 1; next }
+      { if (blank && printed) print ""; blank = 0; printed = 1; print }
+    ' "${file}" >"${staged}"
+  fi
+  separator=""
+  if [[ -s "${staged}" ]]; then separator=$'\n'; fi
+  for i in "${!CONTEXT_NAMES[@]}"; do
+    {
+      printf '%s' "${separator}"
+      printf '[contexts.%s]\nroot = "%s"\n' "${CONTEXT_NAMES[i]}" "${CONTEXT_ROOTS[i]}"
+      if [[ -n "${CONTEXT_EMAILS[i]}" ]]; then printf 'git_email = "%s"\n' "${CONTEXT_EMAILS[i]}"; fi
+      if [[ -n "${CONTEXT_BUNDLES[i]}" ]]; then
+        bundles=""
+        for bundle in ${CONTEXT_BUNDLES[i]}; do bundles="${bundles:+${bundles}, }\"${bundle}\""; done
+        printf 'bundles = [%s]\n' "${bundles}"
+      fi
+    } >>"${staged}"
+    separator=$'\n'
+  done
+  mv -f "${staged}" "${file}"
+  log "Saved work contexts ${CONTEXT_NAMES[*]} to ${file}"
+}
+
 main() {
   printf '%s\n' "${DOTFILES_LOGO}"
   require_command curl
 
   local requested="" selector new_checkout=true
-  local -a additions=()
+  local -a additions=() context_args=() context_email_args=() context_bundle_args=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --profile) [[ -z "${requested}" && -n "${2:-}" ]] || die "--profile needs one name"; requested="$2"; shift ;;
       --with) [[ -n "${2:-}" ]] || die "--with needs a bundle"; additions+=("$2"); shift ;;
       --force-dotfiles) DOTFILES_SETUP_FORCE_DOTFILES=1 ;;
-      -h|--help) printf '%s\n' 'setup.sh [--profile essentials|work|full] [--with BUNDLE]... [--force-dotfiles]'; return ;;
+      --owner) [[ -n "${2:-}" ]] || die "--owner needs a name"; export DOTFILES_OWNER_NAME="$2"; shift ;;
+      --context) [[ -n "${2:-}" ]] || die "--context needs NAME=FOLDER"; context_args+=("$2"); shift ;;
+      --context-email) [[ -n "${2:-}" ]] || die "--context-email needs NAME=EMAIL"; context_email_args+=("$2"); shift ;;
+      --context-bundle) [[ -n "${2:-}" ]] || die "--context-bundle needs NAME=BUNDLE"; context_bundle_args+=("$2"); shift ;;
+      -h|--help)
+        printf '%s\n' 'setup.sh [--profile essentials|work|full] [--with BUNDLE]... [--owner NAME] [--force-dotfiles]' \
+          '         [--context NAME=FOLDER [--context-email NAME=EMAIL] [--context-bundle NAME=BUNDLE]...]...'
+        return
+        ;;
       *) die "unknown argument: $1" ;;
     esac
     shift
@@ -544,6 +674,7 @@ main() {
     profile_resolve "${requested}" ${additions[@]+"${additions[@]}"}
   fi
   prepare_dotfiles_checkout "${requested}" ${additions[@]+"${additions[@]}"}
+  collect_contexts
   # A first run in a terminal asks for the profile, bundles and work contexts.
   local questions="${DOTFILES_CHECKOUT_DIR}/scripts/dotfiles/configure.sh" asked=false
   if [[ -z "${requested}" && ! -e "${HOME}/.config/dotfiles/profile" && -f "${questions}" ]]; then
@@ -561,6 +692,7 @@ main() {
   profile_report
   if [[ "${asked}" == true ]]; then
     configure_summary
+    if [[ ${#CONTEXT_NAMES[@]} -gt 0 ]]; then configure_line "│  Work contexts from the command line: ${CONTEXT_NAMES[*]}"; fi
     configure_yes_no "Apply?" yes || die "setup questions did not finish"
     if [[ "${CONFIGURE_ANSWER}" != yes ]]; then
       configure_done "No changes made beyond the checkout at ${DOTFILES_CHECKOUT_DIR}."
@@ -568,6 +700,7 @@ main() {
     fi
     configure_commit || die "could not save the work contexts"
   fi
+  save_contexts
   keepalive_sudo
   if [[ "${DOTFILES_PROFILE}" == full ]]; then configure_macos_computer_name; fi
 

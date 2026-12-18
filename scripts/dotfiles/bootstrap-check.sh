@@ -142,4 +142,41 @@ DOTFILES_TEST_FAIL_CLONE=1 DOTFILES_CONFIGURE_INPUT="${tmp}/answers" bash "${roo
 grep -Fxq 'work go ' "${HOME}/stages"
 grep -Fxq 'root = "~/work/acme"' "${HOME}/.config/dotfiles/contexts.toml"
 
-printf 'bootstrap archives recover after failed and interrupted promotion, edited checkouts fast-forward, existing source trees are preserved, and a first run asks its questions\n'
+# Work contexts on the command line replace their namesakes and keep the rest of the file.
+export HOME="${tmp}/options-home"
+checkout="${HOME}/work/me/.dotfiles"
+contexts="${HOME}/.config/dotfiles/contexts.toml"
+mkdir -p "${checkout}" "${HOME}/.config/dotfiles"
+tar -xzf "${tmp}/dotfiles.tar.gz" -C "${checkout}" --strip-components 1
+touch "${HOME}/git-ready"
+printf '# mine\n[contexts.acme]\nroot = "~/old"\n\n[contexts.keep]\nroot = "~/work/keep"\n' >"${contexts}"
+with_options() {
+  DOTFILES_TEST_FAIL_CLONE=1 bash "${root}/setup.sh" --profile work --owner "Ada O'Neil" \
+    --context-bundle acme=go --context 'acme=~/work/acme' --context-email acme=me@acme.example \
+    --context-bundle acme=web --context-bundle acme=go --context beta=/srv/beta "$@"
+}
+expected='# mine
+[contexts.keep]
+root = "~/work/keep"
+
+[contexts.acme]
+root = "~/work/acme"
+git_email = "me@acme.example"
+bundles = ["go", "web"]
+
+[contexts.beta]
+root = "/srv/beta"'
+with_options >"${tmp}/options" 2>&1
+[[ "$(<"${contexts}")" == "${expected}" ]]
+with_options >"${tmp}/options" 2>&1
+[[ "$(<"${contexts}")" == "${expected}" ]] || { printf 'a second run changed the contexts file\n' >&2; exit 1; }
+grep -Fxq 'work ' "${HOME}/stages"
+rm "${HOME}/stages"
+for bad in "--context-bundle acme=nope" "--context-email ghost=me@ghost.example" "--context personal=~/p" \
+  "--context gamma=work/gamma" "--context gamma=~/work/*"; do
+  # shellcheck disable=SC2086 # each case is a flag and its value
+  if with_options ${bad} >"${tmp}/bad" 2>&1; then printf 'expected setup to reject %s\n' "${bad}" >&2; exit 1; fi
+done
+[[ ! -e "${HOME}/stages" && "$(<"${contexts}")" == "${expected}" ]]
+
+printf 'bootstrap archives recover after failed and interrupted promotion, edited checkouts fast-forward, existing source trees are preserved, a first run asks its questions, and command-line work contexts are saved\n'

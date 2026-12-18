@@ -18,8 +18,8 @@ CONFIGURE_STAGED=""
 
 CONFIGURE_PRIVATE_FILE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)/vendor/dotfiles-private/contexts.toml"
 
-# The contexts file in use, by the precedence of active_source in contexts.py,
-# which needs Python this script cannot assume. configure-check.sh compares them.
+# The contexts file new answers go to, by the precedence of active_source in
+# contexts.py, which needs Python this script cannot assume. agent-profile-check.py compares them.
 configure_contexts_file() {
   if [[ -n "${DOTFILES_CONTEXTS_FILE:-}" ]]; then
     printf '%s\n' "${DOTFILES_CONTEXTS_FILE/#\~/${HOME}}"

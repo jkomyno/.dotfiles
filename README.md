@@ -56,6 +56,13 @@ DOTFILES_SKIP_COMPUTER_NAME=1 /bin/bash -c "$dotfiles_setup"
 # Use a specific machine name.
 DOTFILES_COMPUTER_NAME="Alberto's MacBook Pro" /bin/bash -c "$dotfiles_setup"
 
+# Name this Mac after its owner and model, such as "Ada's MacBook Air".
+/bin/bash -c "$dotfiles_setup" -- --owner Ada
+
+# Add a work context, with its Git email and an extra bundle.
+/bin/bash -c "$dotfiles_setup" -- --context 'acme=~/work/acme' \
+  --context-email acme=me@acme.example --context-bundle acme=web
+
 # Keep Linux packages or the login shell under machine-local control.
 DOTFILES_SKIP_LINUX_PACKAGES=1 /bin/bash -c "$dotfiles_setup"
 DOTFILES_SKIP_LOGIN_SHELL=1 /bin/bash -c "$dotfiles_setup"
@@ -493,7 +500,7 @@ Setup and the tools it installs also write these files. None of them is tracked,
 | Path | Written by | Holds | To reset or remove |
 | --- | --- | --- | --- |
 | `~/.config/dotfiles/profile` | `setup.sh` and `just configure` | The profile on the first line, then any extra bundles | `just configure` or `bash setup.sh --profile NAME` replaces it. Without it, setup asks again in a terminal and uses `full` otherwise. |
-| `~/.config/dotfiles/contexts.toml` | `just context add`, the setup questions, or you | The [work contexts](#work-contexts) of a machine without the private contexts checkout. Ignored while `vendor/dotfiles-private/contexts.toml` exists. | Delete a `[contexts.NAME]` table, then run `just context`. |
+| `~/.config/dotfiles/contexts.toml` | `just context add`, the setup questions, or you | The machine's own [work contexts](#work-contexts). They add to `vendor/dotfiles-private/contexts.toml` and replace its contexts that have the same name. | Delete a `[contexts.NAME]` table, then run `just context`. |
 | `vendor/skills-private`, `vendor/dotfiles-private` in the checkout | `install:common:private`, `just private` and `just update`, when GitHub serves them | Checkouts of the private skills and the private work contexts | `git submodule deinit vendor/NAME`. Commit and push any changes there first. |
 | `~/.config/dotfiles/contexts.state.json` | `contexts.py` | The files `contexts.py` generated, so it can delete them later | `just context` deletes it once no generated file is left. |
 | `<root>/.config/mise/conf.d/dotfiles-context.toml` | `contexts.py`, which also trusts it in mise | `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `DOTFILES_CONTEXT` for everything under the context's root | Delete the context, then run `just context`. |
@@ -567,13 +574,13 @@ Coding-agent configuration follows a shared-canonical-plus-adapters layout inspi
 
 ### Work contexts
 
-A work context gives one folder tree its own agent skills, plugins and Git identity. Everything outside every context's folder belongs to the implicit `personal` context, which uses the machine's bundles and the usual `~/.claude` and `~/.codex`. You can have several work contexts at once. They live in one TOML file outside this public repository, and [`contexts.py`](./scripts/dotfiles/contexts.py) reads the first of these that applies:
+A work context gives one folder tree its own agent skills, plugins and Git identity. Everything outside every context's folder belongs to the implicit `personal` context, which uses the machine's bundles and the usual `~/.claude` and `~/.codex`. You can have several work contexts at once. They live in TOML files outside this public repository, which [`contexts.py`](./scripts/dotfiles/contexts.py) reads like this:
 
-1. The file `DOTFILES_CONTEXTS_FILE` names, when it is set.
-2. `vendor/dotfiles-private/contexts.toml`, from the private jkomyno/dotfiles-private repository, when that submodule is checked out. Every machine with access gets the same contexts from GitHub.
-3. The machine-local, untracked `~/.config/dotfiles/contexts.toml`.
+1. When `DOTFILES_CONTEXTS_FILE` is set, the file it names, and nothing else.
+2. Otherwise `vendor/dotfiles-private/contexts.toml`, from the private jkomyno/dotfiles-private repository, when that submodule is checked out. Every machine with access gets the same contexts from GitHub.
+3. Plus the machine-local, untracked `~/.config/dotfiles/contexts.toml`. Its contexts add to the private ones, and replace any with the same name.
 
-Without any of them nothing changes. `just context source` prints the file in use, and `just context which` and `just context --plan` name it too. A local file is ignored while the private one exists, and `just doctor` warns about it. For example, with `acme` standing in for an employer:
+Without any of them nothing changes. `just context source` prints the file in use and the local file read on top of it, and `just context which` and `just context --plan` name them too. For example, with `acme` standing in for an employer:
 
 ```toml
 [contexts.acme]
@@ -589,7 +596,7 @@ worktrees = ".worktrees"                     # optional worktree root, inside ro
 
 [`claude-skill-links.sh`](./scripts/dotfiles/claude-skill-links.sh) composes each context's Claude Code home from essentials, the context's bundles and its `skills`, and links its `CLAUDE.md`. Codex always reads the shared `~/.agents/skills`, so that view holds every context's skills, and each Codex home's `config.toml` disables the ones its context did not select. Pi and OpenCode read the shared view as is, so they see every context's skills.
 
-`just context add` and the setup questions write to the file in use. When that is the private checkout, they print the `git` commands that commit and push the change there. Nothing is pushed for you, and the push goes over SSH. The checkout follows `origin/main` of the private repository, not the pointer committed here, so a contexts edit never needs a commit in this repository, and `git status` here ignores that pointer. `just update` and `just private` fast-forward the checkout. They leave it alone with a warning while it has uncommitted changes or commits that `origin/main` lacks.
+Setup's `--context` options write to the local file, replacing tables with the same name, so they apply even on a machine with the private checkout. `just context add` and the setup questions write to the file in use. When that is the private checkout, they print the `git` commands that commit and push the change there. Nothing is pushed for you, and the push goes over SSH. The checkout follows `origin/main` of the private repository, not the pointer committed here, so a contexts edit never needs a commit in this repository, and `git status` here ignores that pointer. `just update` and `just private` fast-forward the checkout. They leave it alone with a warning while it has uncommitted changes or commits that `origin/main` lacks.
 
 | Task | Command |
 | --- | --- |

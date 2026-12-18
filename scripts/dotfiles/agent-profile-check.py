@@ -245,7 +245,7 @@ def check_context_files(home):
 
 
 def check_context_sources(tmp):
-    """DOTFILES_CONTEXTS_FILE wins over the private checkout, which wins over the local file."""
+    """DOTFILES_CONTEXTS_FILE is read alone; otherwise the local file adds to the private checkout and wins by name."""
     repo, home = tmp / "repo", tmp / "home"
     for relative in ("scripts/dotfiles/contexts.py", "scripts/dotfiles/configure.sh",
                      "target/home/.config/mise/dotfiles-profile.sh"):
@@ -275,11 +275,15 @@ def check_context_sources(tmp):
     write(local, '[contexts.acme]\nroot = "~/work/acme"\n')
     assert names() == ["personal", "acme"]
     write(private, '[contexts.beta]\nroot = "~/work/beta"\n')
-    assert source() == {"file": str(private), "kind": "private", "shadowed": str(local)}
-    assert names() == ["personal", "beta"], "the private checkout shadows the local file"
+    assert source() == {"file": str(private), "kind": "private", "overlay": str(local)}
+    assert names() == ["personal", "acme", "beta"], "the local file adds to the private checkout"
     assert run("which", str(home / "work/beta/repo")).stdout.splitlines()[-1] == f"source\t{private}"
     planned = run("--plan").stderr
-    assert "(private)" in planned and "ignored ~/.config/dotfiles/contexts.toml" in planned, planned
+    assert "(private)" in planned and "also ~/.config/dotfiles/contexts.toml" in planned, planned
+    write(local, '[contexts.acme]\nroot = "~/work/acme"\n\n[contexts.beta]\nroot = "~/work/beta-local"\n')
+    assert run("which", str(home / "work/beta-local/repo")).stdout.splitlines()[0] == "context\tbeta", \
+        "a local table replaces the private one with the same name"
+    assert run("which", str(home / "work/beta/repo")).stdout.splitlines()[0] == "context\tpersonal"
     added = run("add", "gamma", "~/work/gamma").stderr
     assert f"git -C {private.parent} push origin HEAD:main" in added, added
     assert "[contexts.gamma]" in private.read_text() and "gamma" not in local.read_text()
@@ -294,7 +298,7 @@ def check_context_sources(tmp):
     assert source(DOTFILES_CONTEXTS_FILE=str(chosen)) == {"file": str(chosen), "kind": "env"}
     assert names(DOTFILES_CONTEXTS_FILE=str(chosen)) == ["personal", "zeta"]
     private.unlink()
-    assert source() == {"file": str(local), "kind": "local"} and names() == ["personal", "acme"]
+    assert source() == {"file": str(local), "kind": "local"} and names() == ["personal", "acme", "beta"]
 
 
 def corpus_path_dirs():

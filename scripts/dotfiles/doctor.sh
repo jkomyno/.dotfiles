@@ -210,7 +210,7 @@ check_contexts() {
   while IFS=$'\t' read -r key value; do
     case "${key}" in
       file | kind) src+=("${value}") ;;
-      shadowed) soft_fail "${value} is ignored because the private checkout has contexts.toml; move what it adds there, then delete it" ;;
+      overlay) pass "work contexts also come from ${value}, which replaces same-named ones" ;;
     esac
   done <<<"${output}"
   if [[ ${#src[@]} == 2 ]]; then pass "work contexts come from ${src[0]} (${src[1]})"; fi

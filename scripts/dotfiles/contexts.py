@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Machine-local work contexts: which agent homes and Git identity apply under each folder.
 
-One TOML file declares them. The first that applies wins: DOTFILES_CONTEXTS_FILE,
-<repo>/vendor/dotfiles-private/contexts.toml when that private checkout has it,
-else the machine-local ~/.config/dotfiles/contexts.toml.
+DOTFILES_CONTEXTS_FILE names the only file to read when it is set. Otherwise they
+come from <repo>/vendor/dotfiles-private/contexts.toml when that private checkout
+has it, plus the machine-local ~/.config/dotfiles/contexts.toml, whose tables
+replace private ones with the same name.
 
     [contexts.acme]
     root = "~/work/acme"                        # required
@@ -63,10 +64,10 @@ def contexts_file(home):
 
 
 class Source(NamedTuple):
-    """The contexts file in use: kind is env, private or local. shadowed is a local file the private one hides."""
+    """The contexts file in use: kind is env, private or local. overlay is a local file read on top of the private one."""
     path: Path
     kind: str
-    shadowed: Optional[Path] = None
+    overlay: Optional[Path] = None
 
 
 def active_source(home, environ=os.environ):
@@ -193,14 +194,28 @@ def parse(data, home, personal_bundles=()):
     return [personal(home, personal_bundles), *result]
 
 
-def load(home, personal_bundles=(), path=None):
-    source = path or active_source(home).path
-    if not source.exists():
-        return [personal(home, personal_bundles)]
+def read(path):
+    if not path.exists():
+        return {}
     try:
-        data = tomllib.loads(source.read_text())
+        return tomllib.loads(path.read_text())
     except tomllib.TOMLDecodeError as exc:
-        raise ValueError(f"{source}: {exc}") from None
+        raise ValueError(f"{path}: {exc}") from None
+
+
+def load(home, personal_bundles=(), path=None):
+    """Contexts from PATH alone, or from the file in use with its local overlay on top."""
+    if path:
+        return parse(read(path), home, personal_bundles)
+    source = active_source(home)
+    data = read(source.path)
+    if source.overlay:
+        overlay = read(source.overlay)
+        tables = data.get("contexts", {})
+        added = overlay.get("contexts", {})
+        data = {**data, **overlay}
+        if isinstance(tables, dict) and isinstance(added, dict):
+            data["contexts"] = {**tables, **added}
     return parse(data, home, personal_bundles)
 
 
@@ -374,7 +389,7 @@ def main(argv):
     worktree_root = commands.add_parser("worktree-root", help="print the worktree root of the context owning PATH")
     worktree_root.add_argument("path", nargs="?", default=".")
     commands.add_parser("homes", help="print name, Claude home and Codex home per context")
-    commands.add_parser("source", help="print the contexts file in use, its kind, and a local file it shadows")
+    commands.add_parser("source", help="print the contexts file in use, its kind, and a local file read on top of it")
     add = commands.add_parser("add", help="append a validated context to the contexts file in use")
     add.add_argument("name")
     add.add_argument("root")
@@ -389,8 +404,8 @@ def main(argv):
 
     if args.command == "source":
         print(f"file\t{source.path}\nkind\t{source.kind}")
-        if source.shadowed:
-            print(f"shadowed\t{source.shadowed}")
+        if source.overlay:
+            print(f"overlay\t{source.overlay}")
         return 0
     if args.command == "add":
         text = source.path.read_text() if source.path.exists() else ""
@@ -406,7 +421,7 @@ def main(argv):
                 print(f"  {command}", file=sys.stderr)
         return 0
 
-    contexts = load(home, path=source.path)
+    contexts = load(home)
     if args.command == "which":
         ctx = resolve(contexts, args.path)
         print(f"context\t{ctx.name}\nroot\t{ctx.root or '-'}\nclaude\t{ctx.claude_home}\ncodex\t{ctx.codex_home}"
@@ -421,8 +436,8 @@ def main(argv):
         return 0
     if args.plan:
         print(f"source {show(source.path, home)} ({source.kind})", file=sys.stderr)
-        if source.shadowed:
-            print(f"ignored {show(source.shadowed, home)}, shadowed by the private checkout", file=sys.stderr)
+        if source.overlay:
+            print(f"also {show(source.overlay, home)}, whose contexts replace same-named ones", file=sys.stderr)
     files, actions = plan(contexts, home)
     for verb, path, _ in actions:
         print(f"{verb} {show(path, home)}", file=sys.stderr)
