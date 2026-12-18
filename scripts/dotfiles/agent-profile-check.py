@@ -144,6 +144,12 @@ def check_resolver(home):
     personal, acme = loaded[0], loaded[1]
     assert personal.bundles == ("essentials", "go") and acme.bundles == ("essentials", "web")
     assert acme.claude_home == home / ".claude-acme" and acme.codex_home == home / ".codex-acme"
+    assert personal.worktrees == home / ".worktrees" and acme.worktrees == work / "acme/.worktrees"
+    placed = contexts.parse(contexts.tomllib.loads(
+        '[contexts.a]\nroot = "~/a"\nworktrees = "trees/x"\n[contexts.b]\nroot = "~/b"\nworktrees = "~/fast/b"\n'), home)
+    assert placed[1].worktrees == home / "a/trees/x" and placed[2].worktrees == home / "fast/b"
+    assert "inside root" in rejects(home, '[contexts.a]\nroot = "~/a"\nworktrees = "../elsewhere"\n')
+    assert "inside root" in rejects(home, '[contexts.a]\nroot = "~/a"\nworktrees = "."\n')
     assert "contains or equals" in rejects(home, '[contexts.a]\nroot = "~/w"\n[contexts.b]\nroot = "~/w/b"\n')
     assert "contains or equals" in rejects(home, '[contexts.a]\nroot = "~/w"\n[contexts.b]\nroot = "~/w/"\n')
     assert "contains HOME" in rejects(home, f'[contexts.a]\nroot = "{home.parent}"\n')
@@ -172,8 +178,11 @@ def check_context_files(home):
             raise AssertionError(result.stderr)
         return result
 
+    assert "mkdir ~/.worktrees" in run("--check", ok=False).stderr
+    run()
     run("--check")
-    assert not (home / ".config/dotfiles/contexts.state.json").exists(), "no contexts file writes nothing"
+    assert (home / ".worktrees").is_dir(), "the personal worktree root exists after apply"
+    assert not (home / ".config/dotfiles/contexts.state.json").exists(), "no contexts file writes no files"
     run("add", "acme", "~/work/acme", "--git-email", "me@acme.example", "--bundle", "web")
     assert "already exists" in run("add", "acme", "~/work/other", ok=False).stderr
     assert "contains or equals" in run("add", "nested", "~/work/acme/team", ok=False).stderr
@@ -182,6 +191,7 @@ def check_context_files(home):
     run("--check")
     assert (home / ".claude-acme").is_dir() and (home / ".codex-acme").is_dir()
     acme = home / "work/acme"
+    assert (acme / ".worktrees").is_dir(), "apply creates the context's worktree root"
     conf = acme / ".config/mise/conf.d/dotfiles-context.toml"
     assert conf.read_text().startswith(contexts.HEADER)
     repo = acme / "team/repo"
@@ -202,6 +212,9 @@ def check_context_files(home):
     assert f"CLAUDE_CONFIG_DIR={home}/.claude-acme" in mise_env(repo)
     assert "DOTFILES_CONTEXT=acme" in mise_env(repo) and "DOTFILES_CONTEXT" not in mise_env(sibling)
     assert run("which", cwd=repo).stdout.splitlines()[0] == "context\tacme"
+    assert f"worktrees\t{acme}/.worktrees" in run("which", cwd=repo).stdout.splitlines()
+    assert run("worktree-root", str(repo)).stdout == f"{acme}/.worktrees\n"
+    assert run("worktree-root", str(sibling)).stdout == f"{home}/.worktrees\n"
     assert [line.split("\t")[0] for line in run("homes").stdout.splitlines()] == ["personal", "acme"]
 
     identity = home / ".config/git/contexts.d/acme"

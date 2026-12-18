@@ -9,8 +9,10 @@
     git_email = "me@acme.example"             # optional generated identity
     bundles = ["web"]                         # optional catalog bundles
     skills = ["acme-pr"]                      # optional niche skill patterns
+    worktrees = ".worktrees"                  # optional; relative to root, or absolute
 
-Everything outside every root belongs to the implicit "personal" context.
+Everything outside every root belongs to the implicit "personal" context, whose
+worktrees live in ~/.worktrees.
 """
 import argparse
 import json
@@ -32,7 +34,7 @@ HERE = Path(__file__).resolve().parent
 PROFILE_SCRIPT = HERE.parents[1] / "target/home/.config/mise/dotfiles-profile.sh"
 PERSONAL = "personal"
 NAME = re.compile(r"[a-z0-9][a-z0-9-]*\Z")
-KEYS = {"root", "git_config", "git_email", "bundles", "skills"}
+KEYS = {"root", "git_config", "git_email", "bundles", "skills", "worktrees"}
 # Git treats these as glob syntax in gitdir patterns, and TOML or gitconfig
 # quoting would need escapes for the rest.
 UNSAFE = re.compile(r'[*?\[\]\\"\x00-\x1f\x7f]')
@@ -45,6 +47,7 @@ class Context(NamedTuple):
     root: Optional[Path]
     claude_home: Path
     codex_home: Path
+    worktrees: Path
     bundles: Tuple[str, ...]
     skills: Tuple[str, ...] = ()
     git_config: Optional[Path] = None
@@ -67,7 +70,7 @@ def catalog():
 
 
 def personal(home, bundles):
-    return Context(PERSONAL, None, home / ".claude", home / ".codex", tuple(bundles))
+    return Context(PERSONAL, None, home / ".claude", home / ".codex", home / ".worktrees", tuple(bundles))
 
 
 def canonical(path):
@@ -91,6 +94,15 @@ def _path(name, key, value, home):
     if not path.is_absolute():
         raise ValueError(f"context {name}: {key} must be absolute or start with ~")
     return path
+
+
+def _worktrees(name, value, root, home):
+    if isinstance(value, str) and value and not value.startswith(("/", "~")) and not UNSAFE.search(value):
+        path = Path(os.path.normpath(root / value))
+        if path == root or root not in path.parents:
+            raise ValueError(f"context {name}: worktrees must stay inside root or be absolute")
+        return path
+    return _path(name, "worktrees", value, home)
 
 
 def parse(data, home, personal_bundles=()):
@@ -121,11 +133,13 @@ def parse(data, home, personal_bundles=()):
         email = entry.get("git_email")
         if email is not None and (not isinstance(email, str) or "@" not in email or UNSAFE.search(email)):
             raise ValueError(f"context {name}: git_email must be a plain address")
+        root = _path(name, "root", entry["root"], home)
         result.append(Context(
             name=name,
-            root=_path(name, "root", entry["root"], home),
+            root=root,
             claude_home=home / f".claude-{name}",
             codex_home=home / f".codex-{name}",
+            worktrees=_worktrees(name, entry.get("worktrees", ".worktrees"), root, home),
             bundles=("essentials",) + tuple(b for b in chosen if b != "essentials"),
             skills=_strings(name, "skills", entry.get("skills", [])),
             git_config=_path(name, "git_config", entry["git_config"], home) if "git_config" in entry else None,
@@ -238,6 +252,9 @@ def plan(contexts, home):
         for folder in (ctx.root, ctx.claude_home, ctx.codex_home):
             if not folder.is_dir():
                 actions.append(("mkdir", folder, None))
+    for ctx in contexts:
+        if not ctx.worktrees.is_dir():
+            actions.append(("mkdir", ctx.worktrees, None))
     for path, content in files.items():
         if path.is_symlink() or (path.exists() and not path.is_file()):
             raise ValueError(f"host-owned path where a generated file belongs: {path}")
@@ -317,8 +334,10 @@ def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--file", type=Path, help="contexts file (default ~/.config/dotfiles/contexts.toml)")
     commands = parser.add_subparsers(dest="command")
-    which = commands.add_parser("which", help="print the context, root and agent homes for PATH")
+    which = commands.add_parser("which", help="print the context, root, agent homes and worktree root for PATH")
     which.add_argument("path", nargs="?", default=".")
+    worktree_root = commands.add_parser("worktree-root", help="print the worktree root of the context owning PATH")
+    worktree_root.add_argument("path", nargs="?", default=".")
     commands.add_parser("homes", help="print name, Claude home and Codex home per context")
     add = commands.add_parser("add", help="append a validated context")
     add.add_argument("name")
@@ -345,7 +364,11 @@ def main(argv):
     contexts = load(home, path=source)
     if args.command == "which":
         ctx = resolve(contexts, args.path)
-        print(f"context\t{ctx.name}\nroot\t{ctx.root or '-'}\nclaude\t{ctx.claude_home}\ncodex\t{ctx.codex_home}")
+        print(f"context\t{ctx.name}\nroot\t{ctx.root or '-'}\nclaude\t{ctx.claude_home}\ncodex\t{ctx.codex_home}"
+              f"\nworktrees\t{ctx.worktrees}")
+        return 0
+    if args.command == "worktree-root":
+        print(resolve(contexts, args.path).worktrees)
         return 0
     if args.command == "homes":
         for ctx in contexts:
