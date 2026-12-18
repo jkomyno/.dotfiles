@@ -18,6 +18,7 @@ mkdir -p "${HOME}" "${TMPDIR}" "${tmp}/bin" "${DOTFILES_REPO_URL}/install/common
 
 cp "${root}/setup.sh" "${root}/mise.toml" "${DOTFILES_REPO_URL}/"
 cp "${root}/target/home/.config/mise/dotfiles-profile.sh" "${DOTFILES_REPO_URL}/target/home/.config/mise/"
+cp "${root}/scripts/dotfiles/configure.sh" "${DOTFILES_REPO_URL}/scripts/dotfiles/"
 printf 'exit 0\n' >"${DOTFILES_REPO_URL}/install/common/mise.sh"
 cat >"${DOTFILES_REPO_URL}/scripts/dotfiles/mise-setup-staged.sh" <<'RUNNER'
 set -eu
@@ -127,4 +128,18 @@ DOTFILES_TEST_FAIL_CLONE=1 bootstrap >"${tmp}/preserved" 2>&1
 grep -Fxq 'host source changes' "${checkout}/host-owned"
 grep -Fxq 'work go ' "${HOME}/stages"
 
-printf 'bootstrap archives recover after failed and interrupted promotion, edited checkouts fast-forward, and existing source trees are preserved\n'
+# A first run with no --profile asks; CI only lets the test answers file through.
+export HOME="${tmp}/questions-home"
+checkout="${HOME}/work/me/.dotfiles"
+mkdir -p "${checkout}"
+tar -xzf "${tmp}/dotfiles.tar.gz" -C "${checkout}" --strip-components 1
+touch "${HOME}/git-ready"
+bash "${root}/setup.sh" >"${tmp}/unasked" 2>&1 </dev/null
+grep -Fxq 'full ' "${HOME}/stages"
+printf '%s\n' n y y n n y acme "" "" n y >"${tmp}/answers"
+rm "${HOME}/stages"
+DOTFILES_TEST_FAIL_CLONE=1 DOTFILES_CONFIGURE_INPUT="${tmp}/answers" bash "${root}/setup.sh" >"${tmp}/asked" 2>&1
+grep -Fxq 'work go ' "${HOME}/stages"
+grep -Fxq 'root = "~/work/acme"' "${HOME}/.config/dotfiles/contexts.toml"
+
+printf 'bootstrap archives recover after failed and interrupted promotion, edited checkouts fast-forward, existing source trees are preserved, and a first run asks its questions\n'

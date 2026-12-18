@@ -544,9 +544,30 @@ main() {
     profile_resolve "${requested}" ${additions[@]+"${additions[@]}"}
   fi
   prepare_dotfiles_checkout "${requested}" ${additions[@]+"${additions[@]}"}
+  # A first run in a terminal asks for the profile, bundles and work contexts.
+  local questions="${DOTFILES_CHECKOUT_DIR}/scripts/dotfiles/configure.sh" asked=false
+  if [[ -z "${requested}" && ! -e "${HOME}/.config/dotfiles/profile" && -f "${questions}" ]]; then
+    # shellcheck source=scripts/dotfiles/configure.sh
+    source "${questions}"
+    if configure_available; then
+      configure_ask || die "setup questions did not finish"
+      asked=true
+      requested="${CONFIGURE_PROFILE}"
+      additions=(${CONFIGURE_BUNDLES[@]+"${CONFIGURE_BUNDLES[@]}"})
+    fi
+  fi
   source "${DOTFILES_CHECKOUT_DIR}/target/home/.config/mise/dotfiles-profile.sh"
   profile_resolve "${requested}" ${additions[@]+"${additions[@]}"}
   profile_report
+  if [[ "${asked}" == true ]]; then
+    configure_summary
+    configure_yes_no "Apply?" yes || die "setup questions did not finish"
+    if [[ "${CONFIGURE_ANSWER}" != yes ]]; then
+      configure_done "No changes made beyond the checkout at ${DOTFILES_CHECKOUT_DIR}."
+      return 0
+    fi
+    configure_commit || die "could not save the work contexts"
+  fi
   keepalive_sudo
   if [[ "${DOTFILES_PROFILE}" == full ]]; then configure_macos_computer_name; fi
 

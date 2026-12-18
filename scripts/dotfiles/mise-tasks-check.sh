@@ -139,6 +139,7 @@ main() {
   work_plan="$("${SCRIPT_DIR}/mise-setup-staged.sh" --check --profile work --with go 2>&1)"
   grep -Fq 'bundles: essentials web go' <<<"${work_plan}"
   "${SCRIPT_DIR}/mise-setup-staged.sh" --plan --from install:common:mise --until install:common:git-signing >/dev/null
+  "${SCRIPT_DIR}/configure-check.sh"
 }
 
 main "$@"

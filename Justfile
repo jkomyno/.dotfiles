@@ -104,6 +104,10 @@ dotfiles-check:
 tasks-check:
     @scripts/dotfiles/mise-tasks-check.sh
 
+# Answer the setup questions again (profile, bundles, work contexts), then run the staged setup.
+configure *args:
+    @scripts/dotfiles/mise-setup-staged.sh --configure {{args}}
+
 # Print the staged mise setup order without running installers.
 setup-plan *args:
     @scripts/dotfiles/mise-setup-staged.sh --plan {{args}}

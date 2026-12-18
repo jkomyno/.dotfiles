@@ -5,9 +5,12 @@ set -Eeuo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 # shellcheck source=scripts/dotfiles/lib.sh
 source "${SCRIPT_DIR}/lib.sh"
+# shellcheck source=scripts/dotfiles/configure.sh
+source "${SCRIPT_DIR}/configure.sh"
 
 mode="run"
 force_dotfiles="false"
+configure="false"
 requested_profile=""
 extra_bundles=()
 filter_from_index=1
@@ -77,6 +80,7 @@ Run the staged mise setup sequence for this repository.
 Options:
   --profile NAME      Select essentials, work or full for this run.
   --with BUNDLE       Add a bundle to an explicit profile (repeatable).
+  --configure         Ask the setup questions again, then run with the answers.
   --plan              Print the planned task order without running it.
   --check             Validate the staged setup plan without running it.
   --force-dotfiles    Pass --force to `mise bootstrap dotfiles apply`.
@@ -87,7 +91,9 @@ Options:
   -h, --help          Show this help.
 
 By default this script runs installers and applies dotfiles to the current HOME.
-Use --plan or --check for non-mutating validation.
+Use --plan or --check for non-mutating validation. A run in a terminal with no
+--profile and no saved ~/.config/dotfiles/profile asks the setup questions
+first, as --configure does.
 USAGE
 }
 
@@ -112,6 +118,9 @@ parse_args() {
         ;;
       --force-dotfiles)
         force_dotfiles="true"
+        ;;
+      --configure)
+        configure="true"
         ;;
       --from)
         [[ $# -ge 2 ]] || {
@@ -413,13 +422,43 @@ run_plan() {
   done
 }
 
+# Ask only in a run: on request, or when nothing has chosen a profile yet.
+questions_wanted() {
+  if [[ "${configure}" == true ]]; then
+    [[ "${mode}" == run ]] || { error "--configure runs setup; it cannot be combined with --plan or --check"; exit 2; }
+    [[ -z "${requested_profile}" ]] || { error "--configure asks for the profile; drop --profile and --with"; exit 2; }
+    configure_available || { error "--configure needs an interactive terminal outside CI"; exit 2; }
+    return 0
+  fi
+  [[ "${mode}" == run && -z "${requested_profile}" && -z "${DOTFILES_SELECTION:-}" &&
+    ! -e "${HOME}/.config/dotfiles/profile" ]] && configure_available
+}
+
 main() {
+  local ask=false
   parse_args "$@"
+  if questions_wanted; then
+    ask=true
+    configure_ask || exit 2
+    requested_profile="${CONFIGURE_PROFILE}"
+    extra_bundles=(${CONFIGURE_BUNDLES[@]+"${CONFIGURE_BUNDLES[@]}"})
+  fi
   [[ -n "${requested_profile}" || ${#extra_bundles[@]} -eq 0 ]] || { error "--with requires --profile"; exit 2; }
   profile_resolve "${requested_profile}" ${extra_bundles[@]+"${extra_bundles[@]}"}
   profile_report
   export DOTFILES_STAGED_SETUP=1 MISE_LOCKED=1
   configure_step_filters
+  if [[ "${ask}" == true ]]; then
+    configure_summary
+    print_plan >&2
+    configure_yes_no "Apply?" yes || exit 2
+    if [[ "${CONFIGURE_ANSWER}" != yes ]]; then
+      configure_done "No changes made."
+      exit 0
+    fi
+    configure_commit
+    profile_save
+  fi
 
   case "${mode}" in
     plan)
