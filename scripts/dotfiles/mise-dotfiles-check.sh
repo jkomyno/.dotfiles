@@ -264,6 +264,7 @@ verify_dotfiles() {
   verify_symlink ".config/tmux/tmux.conf" "target/home/.config/tmux/tmux.conf"
   verify_symlink ".local/bin/clipboard-copy" "target/home/.local/bin/clipboard-copy"
   verify_symlink ".local/bin/clipboard-paste" "target/home/.local/bin/clipboard-paste"
+  verify_symlink ".local/bin/git-wt" "target/home/.local/bin/git-wt"
   verify_symlink ".local/bin/rust-cache-maintenance" "target/home/.local/bin/rust-cache-maintenance"
 
   if is_linux; then

@@ -1,0 +1,243 @@
+#!/usr/bin/env bash
+# git wt: create and remove worktrees with git-twig under the owning context's worktree root.
+set -Eeuo pipefail
+
+usage() {
+  cat <<'USAGE'
+Usage: git wt path <branch>
+       git wt new <branch> [<base>]
+       git wt rm <path>
+       git wt adopt [--yes] [--include-app]
+       git wt claude-hook create|remove
+
+Worktrees live in <worktree root>/<repo>/<branch with / as ->. The worktree
+root belongs to the context that owns the repository's main checkout:
+<context root>/.worktrees for a work context, ~/.worktrees otherwise
+(see: just context which).
+
+new     Create <branch> from <base> (default: origin's default branch, else
+        HEAD) without tracking it. Prints only the worktree path on stdout.
+rm      Remove a worktree with git twig remove; keeps the branch.
+adopt   Plan moving this repository's linked worktrees into the layout; --yes
+        moves them. Skips locked, detached and app-managed worktrees (Codex
+        and Claude Code's own) unless --include-app.
+claude-hook
+        Claude Code WorktreeCreate and WorktreeRemove command hooks.
+USAGE
+}
+
+die() {
+  printf 'git wt: %s\n' "$*" >&2
+  exit 1
+}
+
+script_path() {
+  local path="${BASH_SOURCE[0]}" link
+  while [[ -L "${path}" ]]; do
+    link="$(readlink "${path}")"
+    case "${link}" in
+      /*) path="${link}" ;;
+      *) path="$(dirname "${path}")/${link}" ;;
+    esac
+  done
+  cd "$(dirname "${path}")" && pwd -P
+}
+
+readonly CONTEXTS="$(script_path)/../../../../scripts/dotfiles/contexts.py"
+
+twig() {
+  local bin mise
+  if ! bin="$(command -v git-twig)"; then
+    mise="$(command -v mise || printf '%s' "${HOME}/.local/bin/mise")"
+    bin="$("${mise}" which git-twig 2>/dev/null)" || die "git-twig is not installed; run: just update mise"
+  fi
+  "${bin}" "$@"
+}
+
+canonical() {
+  (cd "$1" && pwd -P)
+}
+
+# The main checkout of the repository at $1, from the first entry Git lists.
+main_checkout() {
+  local listing
+  listing="$(git -C "$1" worktree list --porcelain 2>/dev/null)" || die "not inside a Git repository: $1"
+  case "${listing}" in
+    *$'\nbare'*) die "a bare repository has no main checkout to place worktrees beside" ;;
+  esac
+  canonical "$(printf '%s\n' "${listing}" | sed -n '1s/^worktree //p')"
+}
+
+# Sets REPO_MAIN, REPO_NAME and REPO_DIR (the directory holding this repository's worktrees).
+load_layout() {
+  local root
+  REPO_MAIN="$(main_checkout "${1:-.}")"
+  REPO_NAME="$(basename "${REPO_MAIN}")"
+  root="$(python3 -Bs "${CONTEXTS}" worktree-root "${REPO_MAIN}")" || die "cannot resolve the worktree root for ${REPO_MAIN}"
+  REPO_DIR="${root}/${REPO_NAME}"
+}
+
+destination() {
+  git check-ref-format --branch "$1" >/dev/null 2>&1 || die "invalid branch name: $1"
+  printf '%s/%s\n' "${REPO_DIR}" "${1//\//-}"
+}
+
+# Plain `git twig new -b <branch>` reads this repo-local key, so agents that
+# follow the upstream git-twig skill land in the same layout.
+claim_layout() {
+  mkdir -p "${REPO_DIR}"
+  if [[ "$(git -C "${REPO_MAIN}" config --local twig.worktreesDir || true)" != "${REPO_DIR}" ]]; then
+    git -C "${REPO_MAIN}" config --local twig.worktreesDir "${REPO_DIR}"
+  fi
+}
+
+default_base() {
+  local head
+  if head="$(git symbolic-ref --quiet refs/remotes/origin/HEAD)" &&
+    git rev-parse --verify --quiet "${head}^{commit}" >/dev/null; then
+    printf '%s\n' "${head#refs/remotes/}"
+  else
+    printf 'HEAD\n'
+  fi
+}
+
+cmd_path() {
+  [[ $# == 1 ]] || die "usage: git wt path <branch>"
+  load_layout .
+  destination "$1"
+}
+
+cmd_new() {
+  [[ $# == 1 || $# == 2 ]] || die "usage: git wt new <branch> [<base>]"
+  local branch="$1" base dest
+  load_layout .
+  dest="$(destination "${branch}")"
+  if git show-ref --verify --quiet "refs/heads/${branch}"; then
+    die "branch ${branch} already exists; attach a worktree to it with: git twig new ${dest} ${branch}"
+  fi
+  [[ ! -e "${dest}" && ! -L "${dest}" ]] || die "destination already exists: ${dest}"
+  base="${2:-$(default_base)}"
+  git rev-parse --verify --quiet "${base}^{commit}" >/dev/null || die "unknown base: ${base}"
+  claim_layout
+  twig new --no-track -b "${branch}" "${dest}" "${base}" >&2
+  printf '%s\n' "${dest}"
+}
+
+cmd_rm() {
+  [[ $# == 1 ]] || die "usage: git wt rm <path>"
+  twig remove "$1" </dev/null >&2
+}
+
+hook_field() {
+  python3 -c 'import json, sys; print(json.load(sys.stdin)[sys.argv[1]])' "$2" <<<"$1" ||
+    die "hook input has no ${2}"
+}
+
+# Claude Code does not check hook-created worktrees for work before removing them.
+hook_remove() {
+  local path="$1" pending main
+  if [[ ! -e "${path}" ]]; then
+    printf 'git wt: %s is already gone\n' "${path}" >&2
+    return 0
+  fi
+  pending="$(git -C "${path}" status --porcelain --untracked-files=normal)" || die "cannot read ${path}"
+  [[ -z "${pending}" ]] || die "${path} has uncommitted or untracked changes; keeping it"
+  pending="$(git -C "${path}" rev-list --max-count=1 HEAD --not --remotes)" || die "cannot read ${path}"
+  [[ -z "${pending}" ]] || die "${path} has commits on no remote branch; push them or remove it with: git wt rm ${path}"
+  main="$(main_checkout "${path}")"
+  cd "${main}"
+  cmd_rm "${path}"
+}
+
+cmd_claude_hook() {
+  local input cwd name path
+  input="$(cat)"
+  case "${1:-}" in
+    create)
+      cwd="$(hook_field "${input}" cwd)"
+      name="$(hook_field "${input}" name)"
+      cd "${cwd}" || die "hook cwd is not a directory: ${cwd}"
+      cmd_new "worktree-${name}"
+      ;;
+    remove)
+      path="$(hook_field "${input}" worktree_path)"
+      hook_remove "${path}"
+      ;;
+    *) die "usage: git wt claude-hook create|remove" ;;
+  esac
+}
+
+# Codex keeps its worktrees in $CODEX_HOME/worktrees, Claude Code in <repo>/.claude/worktrees.
+app_managed() {
+  local home codex
+  home="$(canonical "${HOME}")"
+  codex="${CODEX_HOME:+$(canonical "${CODEX_HOME}" 2>/dev/null || printf '%s' "${CODEX_HOME}")}"
+  case "$1" in
+    */.claude/worktrees/* | "${home}"/.codex*/worktrees/*) return 0 ;;
+  esac
+  [[ -n "${codex}" && "$1" == "${codex}/worktrees/"* ]]
+}
+
+# Prints "length<TAB>path<TAB>branch<TAB>locked" per linked worktree; branch is "-"
+# when detached, since read collapses empty tab-separated fields.
+linked_worktrees() {
+  git -C "${REPO_MAIN}" worktree list --porcelain | awk -v OFS='\t' '
+    function flush() { if (path != "" && seen++ > 0) print length(path), path, branch, locked }
+    /^worktree / { flush(); path = substr($0, 10); branch = "-"; locked = 0 }
+    /^branch refs\/heads\// { branch = substr($0, 19) }
+    /^locked/ { locked = 1 }
+    END { flush() }'
+}
+
+cmd_adopt() {
+  local apply=false include_app=false moves=0 _ path branch locked dest
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --yes) apply=true ;;
+      --include-app) include_app=true ;;
+      *) die "usage: git wt adopt [--yes] [--include-app]" ;;
+    esac
+    shift
+  done
+  load_layout .
+  # Deepest first, so a worktree nested in another moves out before its parent.
+  while IFS=$'\t' read -r _ path branch locked; do
+    dest="${REPO_DIR}/${branch//\//-}"
+    if [[ "${locked}" == 1 ]]; then
+      printf 'skip %s: locked\n' "${path}"
+    elif [[ "${branch}" == - ]]; then
+      printf 'skip %s: detached HEAD\n' "${path}"
+    elif [[ "${include_app}" == false ]] && app_managed "${path}"; then
+      printf 'skip %s: app-managed (--include-app moves it)\n' "${path}"
+    elif [[ ! -d "${path}" ]]; then
+      printf 'skip %s: missing (git worktree prune clears it)\n' "${path}"
+    elif [[ -d "${dest}" && "$(canonical "${path}")" == "$(canonical "${dest}")" ]]; then
+      printf 'skip %s: already in place\n' "${path}"
+    elif [[ -e "${dest}" || -L "${dest}" ]]; then
+      printf 'skip %s: %s already exists\n' "${path}" "${dest}"
+    else
+      printf 'move %s -> %s\n' "${path}" "${dest}"
+      moves=$((moves + 1))
+      if [[ "${apply}" == true ]]; then
+        claim_layout
+        twig move "${path}" "${dest}" >&2
+      fi
+    fi
+  done < <(linked_worktrees | sort -t $'\t' -k1,1nr)
+  if [[ "${apply}" == false && "${moves}" -gt 0 ]]; then
+    printf 'git wt: dry run; rerun with --yes to move %s worktree(s)\n' "${moves}" >&2
+  fi
+}
+
+case "${1:-}" in
+  path | new | rm | adopt | claude-hook)
+    command="$1"
+    shift
+    "cmd_${command//-/_}" "$@"
+    ;;
+  -h | --help | help) usage ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+esac

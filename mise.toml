@@ -19,6 +19,7 @@ includes = ["tasks"]
 "~/.codex/hooks/glen-composio.sh" = { source = "target/home/.codex/hooks/glen-composio.sh", mode = "symlink" }
 "~/.local/bin/clipboard-copy" = { source = "target/home/.local/bin/clipboard-copy", mode = "symlink" }
 "~/.local/bin/clipboard-paste" = { source = "target/home/.local/bin/clipboard-paste", mode = "symlink" }
+"~/.local/bin/git-wt" = { source = "target/home/.local/bin/git-wt", mode = "symlink" }
 "~/.local/bin/pstack-skill" = { source = "target/home/.local/bin/pstack-skill", mode = "symlink" }
 "~/.pi/agent/AGENTS.md" = { source = "target/home/.agents/AGENTS.md", mode = "symlink" }
 "~/.pi/agent/extensions/subagent" = { source = "target/home/.pi/agent/extensions/subagent", mode = "symlink" }

@@ -119,3 +119,7 @@ setup-smoke:
 # Validate generated Git SSH signing config in temporary homes.
 git-signing-check:
     @scripts/dotfiles/git-signing-check.sh
+
+# Exercise git wt worktree placement, removal, adoption and Claude hooks in temporary homes.
+git-wt-check:
+    @scripts/dotfiles/git-wt-check.sh

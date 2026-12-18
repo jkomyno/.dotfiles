@@ -140,6 +140,8 @@ check_required_files() {
     "scripts/dotfiles/mise-tasks-check.sh"
     "scripts/dotfiles/services-check.sh"
     "scripts/dotfiles/git-signing-check.sh"
+    "scripts/dotfiles/git-wt-check.sh"
+    "target/home/.local/bin/git-wt"
     "install/macos/common/nanobrew-casks.Brewfile"
     "install/macos/common/nanobrew-formulae.Brewfile"
     "install/linux/common/packages.sh"
@@ -403,6 +405,14 @@ check_git_signing_generator() {
   fi
 }
 
+check_git_wt() {
+  if "${SCRIPT_DIR}/git-wt-check.sh" >/dev/null 2>&1; then
+    pass "git wt places worktrees per context"
+  else
+    hard_fail "git wt checks failed (run: just git-wt-check)"
+  fi
+}
+
 check_auth() {
   # Authentication is a manual post-install step (browser OAuth / keyring
   # tokens that are never tracked), so an unauthenticated tool is a warning,
@@ -509,6 +519,7 @@ main() {
   check_update_flows
   check_services
   check_git_signing_generator
+  check_git_wt
   check_packages
   check_nanobrew_version
   check_auth

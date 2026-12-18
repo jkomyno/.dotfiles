@@ -45,9 +45,10 @@ jobs:
           echo "$HOME/.local/share/mise/shims" >> "$GITHUB_PATH"
 
       # The install preview resolves pipx dependencies but does not install them.
-      - name: Install mise's configured pipx dependencies
+      # The git wt check in doctor drives the locked git-twig.
+      - name: Install mise's configured pipx dependencies and git-twig
         run: |
-          MISE_DEFAULT_CONFIG_FILENAME=config.toml MISE_TRUSTED_CONFIG_PATHS="$GITHUB_WORKSPACE/target/home/.config/mise" mise -C "$GITHUB_WORKSPACE/target/home/.config/mise" install uv python@3.14
+          MISE_DEFAULT_CONFIG_FILENAME=config.toml MISE_TRUSTED_CONFIG_PATHS="$GITHUB_WORKSPACE/target/home/.config/mise" mise -C "$GITHUB_WORKSPACE/target/home/.config/mise" install uv python@3.14 github:leostera/git-twig
 
       - name: Install Linux syntax-check tools
         if: runner.os == 'Linux'
