@@ -178,6 +178,7 @@ Mise installs these from [`target/home/.config/mise/config.toml`](./target/home/
 | [`npm:ccusage`](https://github.com/ryoppippi/ccusage) | latest | 20.1.3 | `essentials` | macOS, Linux | Claude Code usage/cost reporter |
 | [`npm:keyshroud`](https://keyshroud.dev) | latest | 0.15.0 | `essentials` | macOS, Linux | encrypted local vault and masked secret injection |
 | [`npm:npm`](https://github.com/npm/cli) | 12 | 12.2.3 | `essentials` | macOS, Linux | Node.js package manager |
+| [`npm:portless`](https://github.com/vercel-labs/portless) | latest | 0.19.0 | `essentials` | macOS, Linux | stable named HTTPS .localhost URLs for dev servers |
 | [`python`](https://www.python.org) | 3.15 | 3.15.3 | `essentials` | macOS, Linux | Python runtime |
 | [`ripgrep`](https://github.com/BurntSushi/ripgrep) | latest | 16.0.0 | `essentials` | macOS, Linux | fast recursive text search |
 | [`ruff`](https://github.com/astral-sh/ruff) | latest | 0.17.6 | `essentials` | macOS, Linux | fast Python linter and formatter |

@@ -56,6 +56,9 @@ agy = "latest"
 "aqua:anomalyco/opencode" = "latest"
 # https://keyshroud.dev - encrypted local vault and masked secret injection
 "npm:keyshroud" = "latest"
+# https://github.com/vercel-labs/portless - stable named HTTPS .localhost URLs for dev servers;
+# needs Node 24 or newer, and the corpus portless skill tells agents how to use it
+"npm:portless" = "latest"
 # https://github.com/earendil-works/pi (https://pi.dev) - Pi, a minimal extensible coding agent;
 # The standalone release includes its runtime, so project Node pins cannot break Pi.
 # Global config and skills wiring tracked in target/home/.pi.
