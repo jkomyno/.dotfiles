@@ -605,6 +605,18 @@ The shared instructions in [`~/.agents/AGENTS.md`](./target/home/.agents/AGENTS.
 
 git-twig falls back to stock Git, without copy-on-write, for Git configuration it cannot reproduce. `TWIG_TRACE=1 git wt new <branch>` prints the reason. `just git-wt-check` exercises the layout, the hooks and `adopt` in temporary homes and, on macOS, requires a native clone.
 
+### Dev server URLs
+
+[portless](https://github.com/vercel-labs/portless) gives each dev server a stable `https://<name>.localhost` URL instead of a port. Mise installs it in `essentials`. The shared instructions tell every agent to start servers with `portless run <command>` or the repository's dev script and to read URLs with `portless get <name>`. In a linked worktree, portless prefixes the hostname with the branch name, so each `git wt` worktree of an app gets its own URL. The corpus `portless` niche skill, adapted from upstream together with its OAuth notes, appears when the CLI is on `PATH`.
+
+Setup never touches the system trust store, so run the HTTPS setup once per machine in your own terminal. `portless trust` adds the local certificate authority and can ask for `sudo`. The proxy listens on port 443, and starting it also needs `sudo`, which an agent without a terminal cannot answer. `portless service install` starts the proxy at boot so agents never have to.
+
+```sh
+portless trust             # once: trust the local CA for https://*.localhost
+portless service install   # optional: start the proxy at boot
+portless doctor            # check the proxy, routes, and CA trust
+```
+
 ### Agent skills
 
 Every skill comes from two repositories, pinned as submodules:
