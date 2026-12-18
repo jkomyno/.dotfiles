@@ -3,10 +3,14 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
+import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import contexts  # noqa: E402
 
 
 def write(path, content):
@@ -103,7 +107,116 @@ def check(home):
     assert (home / ".claude/skills/review/SKILL.md").read_text() == "host-owned collision\n"
 
 
+def isolated(home, **extra):
+    """An environment whose HOME and XDG state (mise trust included) live under HOME."""
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "DOTFILES_CONTEXT", "GIT_CONFIG_GLOBAL")}
+    env.update(HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"), XDG_STATE_HOME=str(home / ".local/state"),
+               XDG_DATA_HOME=str(home / ".local/share"), XDG_CACHE_HOME=str(home / ".cache"),
+               GIT_CONFIG_NOSYSTEM="1", **extra)
+    return env
+
+
+def rejects(home, text):
+    try:
+        contexts.parse(contexts.tomllib.loads(text), home)
+    except ValueError as exc:
+        return str(exc)
+    raise AssertionError(f"accepted invalid contexts: {text}")
+
+
+def check_resolver(home):
+    work = home / "work"
+    loaded = contexts.parse(contexts.tomllib.loads(
+        '[contexts.acme]\nroot = "~/work/acme"\nbundles = ["web"]\n'
+        '[contexts.beta]\nroot = "~/work/beta"\n'), home, ["essentials", "go"])
+    names = lambda path: contexts.resolve(loaded, path).name
+    (work / "acme/team/repo/src").mkdir(parents=True)
+    (work / "acme2/repo").mkdir(parents=True)
+    (home / "link").symlink_to(work / "acme/team")
+    assert names(work / "acme") == "acme"
+    assert names(work / "acme/team/repo/src") == "acme"
+    assert names(work / "acme2/repo") == "personal", "a sibling sharing the prefix is not inside the root"
+    assert names(home / "link/repo") == "acme", "a symlinked path resolves through its target"
+    assert names(work / "beta/not-yet-created") == "beta"
+    assert names(home) == "personal"
+    personal, acme = loaded[0], loaded[1]
+    assert personal.bundles == ("essentials", "go") and acme.bundles == ("essentials", "web")
+    assert acme.claude_home == home / ".claude-acme" and acme.codex_home == home / ".codex-acme"
+    assert "contains or equals" in rejects(home, '[contexts.a]\nroot = "~/w"\n[contexts.b]\nroot = "~/w/b"\n')
+    assert "contains or equals" in rejects(home, '[contexts.a]\nroot = "~/w"\n[contexts.b]\nroot = "~/w/"\n')
+    assert "contains HOME" in rejects(home, f'[contexts.a]\nroot = "{home.parent}"\n')
+    assert "invalid context name" in rejects(home, '[contexts.personal]\nroot = "~/p"\n')
+    assert "invalid context name" in rejects(home, '[contexts.Acme]\nroot = "~/p"\n')
+    assert "absolute" in rejects(home, '[contexts.a]\nroot = "work/a"\n')
+    assert "root is required" in rejects(home, '[contexts.a]\nbundles = []\n')
+    assert "unknown keys" in rejects(home, '[contexts.a]\nroot = "~/a"\nemail = "x@y"\n')
+    assert "unknown bundles" in rejects(home, '[contexts.a]\nroot = "~/a"\nbundles = ["games"]\n')
+
+
+def check_context_files(home):
+    mise = shutil.which("mise")
+    assert mise, "mise is required to check context trust"
+    script = HERE / "contexts.py"
+    env = isolated(home, GIT_CONFIG_GLOBAL=str(home / ".config/git/contexts.gitconfig"))
+
+    def run(*args, ok=True, cwd=None):
+        result = subprocess.run([sys.executable, "-B", str(script), *args], capture_output=True,
+                                text=True, env=env, cwd=cwd)
+        if (result.returncode == 0) != ok:
+            raise AssertionError(result.stderr)
+        return result
+
+    run("--check")
+    assert not (home / ".config/dotfiles/contexts.state.json").exists(), "no contexts file writes nothing"
+    run("add", "acme", "~/work/acme", "--git-email", "me@acme.example", "--bundle", "web")
+    assert "already exists" in run("add", "acme", "~/work/other", ok=False).stderr
+    assert "contains or equals" in run("add", "nested", "~/work/acme/team", ok=False).stderr
+    assert run("--check", ok=False).stderr
+    run()
+    run("--check")
+    acme = home / "work/acme"
+    conf = acme / ".config/mise/conf.d/dotfiles-context.toml"
+    assert conf.read_text().startswith(contexts.HEADER)
+    repo = acme / "team/repo"
+    sibling = home / "work/acme2/repo"
+    for path in (repo, sibling):
+        path.mkdir(parents=True)
+        subprocess.run(["git", "init", "-q", str(path)], check=True, env=env)
+
+    def email(path):
+        return subprocess.run(["git", "-C", str(path), "config", "user.email"], capture_output=True,
+                              text=True, env=env).stdout.strip()
+
+    def mise_env(path):
+        return subprocess.run([mise, "env"], cwd=path, capture_output=True, text=True, env=env).stdout
+
+    assert email(repo) == "me@acme.example" and email(sibling) == ""
+    assert f"CLAUDE_CONFIG_DIR={home}/.claude-acme" in mise_env(repo)
+    assert "DOTFILES_CONTEXT=acme" in mise_env(repo) and "DOTFILES_CONTEXT" not in mise_env(sibling)
+    assert run("which", cwd=repo).stdout.splitlines()[0] == "context\tacme"
+    assert [line.split("\t")[0] for line in run("homes").stdout.splitlines()] == ["personal", "acme"]
+
+    identity = home / ".config/git/contexts.d/acme"
+    identity.write_text("[user]\n\temail = hand-edited@acme.example\n")
+    assert "without the dotfiles header" in run(ok=False).stderr
+    assert identity.read_text() == "[user]\n\temail = hand-edited@acme.example\n"
+    identity.unlink()
+    run()
+    (home / ".config/dotfiles/contexts.toml").unlink()
+    run()
+    run("--check")
+    assert not conf.exists() and not identity.exists()
+    assert not (home / ".config/git/contexts.gitconfig").exists()
+    assert not (home / ".config/dotfiles/contexts.state.json").exists()
+    assert repo.is_dir(), "removing a context keeps its folder"
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         check(Path(tmp))
+    with tempfile.TemporaryDirectory() as tmp:
+        check_resolver(Path(tmp))
+    with tempfile.TemporaryDirectory() as tmp:
+        check_context_files(Path(tmp))
     print("Agent profile migration passed")
