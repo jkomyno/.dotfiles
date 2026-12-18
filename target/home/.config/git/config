@@ -8,10 +8,11 @@
 [user]
 	useConfigOnly = true
 
+# Git reads ~/.config/git/attributes and ~/.config/git/ignore without
+# core.attributesfile or core.excludesfile. Setting either makes git-twig fall
+# back to stock Git, which creates worktrees without copy-on-write.
 [core]
 	autocrlf = false
-	attributesfile = ~/.config/git/attributes
-	excludesfile = ~/.config/git/ignore
 	pager = delta
 	whitespace = trailing-space,space-before-tab
 

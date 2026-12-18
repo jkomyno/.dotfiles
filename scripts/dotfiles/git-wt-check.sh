@@ -46,7 +46,9 @@ make_home() {
   mkdir -p "${HOME}/.config/git" "${HOME}/.config/dotfiles" "${HOME}/.local/bin" "${check_root}/bin"
   ln -s "${twig}" "${check_root}/bin/git-twig"
   ln -s "${GIT_WT}" "${HOME}/.local/bin/git-wt"
-  ln -s "${DOTFILES_ROOT}/target/home/.config/git/config" "${HOME}/.config/git/config"
+  for name in config attributes ignore; do
+    ln -s "${DOTFILES_ROOT}/target/home/.config/git/${name}" "${HOME}/.config/git/${name}"
+  done
   printf '[user]\n\tname = Check\n\temail = check@example.invalid\n' >"${HOME}/.config/git/config.local"
   printf '[contexts.acme]\nroot = "~/work/acme"\n' >"${HOME}/.config/dotfiles/contexts.toml"
   unset CODEX_HOME CLAUDE_CONFIG_DIR DOTFILES_CONTEXT GIT_CONFIG_GLOBAL GIT_DIR GIT_WORK_TREE \
@@ -169,6 +171,26 @@ skip ${check_root}/old/kept: locked"
   [[ "$(wt "${repo}" adopt 2>>"${LOG}")" == *"skip ${dir}/outer: already in place"* ]] || fail "a second adopt planned a move"
 }
 
+# Git reads ~/.config/git/attributes and ~/.config/git/ignore by default.
+check_global_files() {
+  local repo="${HOME}/code/repo"
+  expect "global attributes" "x.rs: merge: mergiraf" "$(git -C "${repo}" check-attr merge -- x.rs)"
+  git -C "${repo}" check-ignore -q .DS_Store || fail "the global ignore file is not read"
+}
+
+# git-twig falls back to stock Git, without copy-on-write, for config it cannot
+# model natively; TWIG_TRACE names the reason. Only APFS is guaranteed to clone here.
+check_native_clone() {
+  local repo trace
+  is_macos || return 0
+  for repo in "${HOME}/code/repo" "${HOME}/work/acme/team/svc"; do
+    trace="${check_root}/trace"
+    (cd "${repo}" && TWIG_TRACE=1 "${GIT_WT}" new native/clone >/dev/null 2>"${trace}")
+    grep -q 'APFS CoW: verified tracked files' "${trace}" ||
+      fail "${repo}: git-twig did not clone natively: $(grep 'stock Git' "${trace}" || true)"
+  done
+}
+
 main() {
   trap cleanup EXIT
   make_home
@@ -176,6 +198,8 @@ main() {
   check_new_and_rm
   check_claude_hooks
   check_adopt
+  check_global_files
+  check_native_clone
   log "git wt checks passed"
 }
 
