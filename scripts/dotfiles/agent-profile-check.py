@@ -298,6 +298,11 @@ def check_context_views(home):
     assert web_plugin not in json.loads(run("--plugins", "--context", "acme"))["plugins"]
     assert json.loads((home / ".claude/settings.json").read_text())["enabledPlugins"][web_plugin] is True
     assert web_plugin not in json.loads((home / ".claude-acme/settings.json").read_text())["enabledPlugins"]
+    for claude_home in (home / ".claude", home / ".claude-acme"):
+        hooks = json.loads((claude_home / "settings.json").read_text())["hooks"]
+        for event, action in (("WorktreeCreate", "create"), ("WorktreeRemove", "remove")):
+            commands = [hook["command"] for group in hooks[event] for hook in group["hooks"]]
+            assert commands == [f'"$HOME/.local/bin/git-wt" claude-hook {action}'], (claude_home, event, commands)
 
     contexts_toml.unlink()
     run()

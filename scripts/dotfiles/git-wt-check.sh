@@ -43,8 +43,9 @@ make_home() {
   check_root="$(cd "$(mktemp -d)" && pwd -P)"
   LOG="${check_root}/log"
   HOME="${check_root}/home"
-  mkdir -p "${HOME}/.config/git" "${HOME}/.config/dotfiles" "${check_root}/bin"
+  mkdir -p "${HOME}/.config/git" "${HOME}/.config/dotfiles" "${HOME}/.local/bin" "${check_root}/bin"
   ln -s "${twig}" "${check_root}/bin/git-twig"
+  ln -s "${GIT_WT}" "${HOME}/.local/bin/git-wt"
   ln -s "${DOTFILES_ROOT}/target/home/.config/git/config" "${HOME}/.config/git/config"
   printf '[user]\n\tname = Check\n\temail = check@example.invalid\n' >"${HOME}/.config/git/config.local"
   printf '[contexts.acme]\nroot = "~/work/acme"\n' >"${HOME}/.config/dotfiles/contexts.toml"
@@ -112,30 +113,33 @@ check_new_and_rm() {
   git -C "${repo}" show-ref --verify --quiet refs/heads/feat/x || fail "rm deleted the branch"
 }
 
+# Runs the command that the tracked Claude settings register for EVENT, as Claude Code does.
 hook() {
-  local event="$1" json="$2"
-  "${GIT_WT}" claude-hook "${event}" <<<"${json}"
+  local command
+  command="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["hooks"][sys.argv[2]][0]["hooks"][0]["command"])' \
+    "${DOTFILES_ROOT}/target/home/.claude/settings.json" "$1")"
+  sh -c "${command}" <<<"$2"
 }
 
 check_claude_hooks() {
   local repo="${HOME}/work/acme/team/svc" dest out
   dest="${HOME}/work/acme/.worktrees/svc/worktree-review-1"
-  out="$(hook create "{\"session_id\":\"s\",\"cwd\":\"${repo}/\",\"hook_event_name\":\"WorktreeCreate\",\"name\":\"review-1\"}" 2>>"${LOG}")"
+  out="$(hook WorktreeCreate "{\"session_id\":\"s\",\"cwd\":\"${repo}/\",\"hook_event_name\":\"WorktreeCreate\",\"name\":\"review-1\"}" 2>>"${LOG}")"
   expect "hook create stdout" "${dest}" "${out}"
   expect "hook branch" "worktree-review-1" "$(git -C "${dest}" branch --show-current)"
-  if hook create '{"cwd":"'"${repo}"'","name":"review-1"}' >>"${LOG}" 2>&1; then fail "hook create reused a branch"; fi
+  if hook WorktreeCreate '{"cwd":"'"${repo}"'","name":"review-1"}' >>"${LOG}" 2>&1; then fail "hook create reused a branch"; fi
 
   local remove="{\"hook_event_name\":\"WorktreeRemove\",\"worktree_path\":\"${dest}\"}"
   printf 'edit\n' >>"${dest}/a.txt"
-  if hook remove "${remove}" 2>>"${LOG}"; then fail "hook remove accepted uncommitted changes"; fi
+  if hook WorktreeRemove "${remove}" 2>>"${LOG}"; then fail "hook remove accepted uncommitted changes"; fi
   git -C "${dest}" commit -qam unpushed
-  if hook remove "${remove}" 2>>"${LOG}"; then fail "hook remove accepted commits on no remote branch"; fi
+  if hook WorktreeRemove "${remove}" 2>>"${LOG}"; then fail "hook remove accepted commits on no remote branch"; fi
   [[ -d "${dest}" ]] || fail "a refused hook remove deleted the worktree"
   git -C "${dest}" push -q origin worktree-review-1
-  hook remove "${remove}" >>"${LOG}" 2>&1
+  hook WorktreeRemove "${remove}" >>"${LOG}" 2>&1
   [[ ! -e "${dest}" ]] || fail "hook remove left a pushed, clean worktree"
   git -C "${repo}" show-ref --verify --quiet refs/heads/worktree-review-1 || fail "hook remove deleted the branch"
-  hook remove "${remove}" >>"${LOG}" 2>&1 || fail "hook remove of a missing worktree failed"
+  hook WorktreeRemove "${remove}" >>"${LOG}" 2>&1 || fail "hook remove of a missing worktree failed"
 }
 
 check_adopt() {
