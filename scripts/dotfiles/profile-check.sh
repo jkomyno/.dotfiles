@@ -149,6 +149,7 @@ PYTHON
   cmp "${tmp}/saved" "${file}"
   [[ "$(bash "${selector}" bundles)" == 'essentials web go' ]]
   [[ -f "${HOME}/.zprofile" && -e "${HOME}/.agents/skills/create-cli/SKILL.md" ]]
+  [[ -L "${HOME}/.local/bin/pstack-skill" ]]
   [[ ! -e "${HOME}/.local/bin/rust-cache-maintenance" && ! -L "${HOME}/.local/bin/rust-cache-maintenance" ]]
   [[ ! -e "${HOME}/.local/share/lean4-skills" && ! -e "${HOME}/.local/bin/coffee" ]]
   [[ ! -e "${HOME}/.local/share/qBittorrent" && ! -e "${HOME}/Library/Application Support/qBittorrent" ]]

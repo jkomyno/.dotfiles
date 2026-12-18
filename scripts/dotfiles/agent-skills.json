@@ -1,15 +1,16 @@
 {
   "excludedNicheClis": ["aws"],
   "excludedSkills": ["skill-corpus", "author-skill", "ingest-skill", "retune", "postgres-drizzle", "jk-cli", "wayfinder", "traits-review"],
-  "essentials": [],
+  "essentials": [
+    "pstack",
+    "bro",
+    "potetomode"
+  ],
   "web": [],
   "go": [],
   "system-engineering": [
     "lean4",
-    "proof-skills",
-    "pstack",
-    "bro",
-    "potetomode"
+    "proof-skills"
   ],
   "machine-learning": [
     "modal-serverless-gpu"

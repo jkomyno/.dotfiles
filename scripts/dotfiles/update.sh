@@ -269,9 +269,7 @@ skills_submodules() {
 }
 
 check_pstack() {
-  if profile_has system-engineering; then
-    bash "${DOTFILES_ROOT}/target/home/.local/bin/pstack-skill" check || warn "skills: pstack upstream check failed"
-  fi
+  bash "${DOTFILES_ROOT}/target/home/.local/bin/pstack-skill" check || warn "skills: pstack upstream check failed"
 }
 
 update_skills() {

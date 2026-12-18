@@ -13,7 +13,7 @@
 - `scripts/dotfiles/agent-skills.json` maps each bundle to the niche skills it composes even when their CLI is not on `PATH`. Its `excludedSkills` and `excludedNicheClis` keys drop skills from every composed view.
 - `scripts/dotfiles/compose-skills.py` wraps the corpus composer and applies those exclusions; `agent-profile.py` calls it.
 - `scripts/dotfiles/contexts.py` owns machine-local work contexts (`~/.config/dotfiles/contexts.toml`, never tracked). Use the placeholder `acme` in docs, tests and examples; never write a real employer or client name.
-- `target/home/.local/bin/pstack-skill` loads the pinned pstack collection on demand; the corpus's explicit-only `pstack`, `bro`, and `potetomode` skills call it.
+- `target/home/.local/bin/pstack-skill` loads the pinned pstack collection on demand; the corpus's explicit-only `pstack`, `bro`, and `potetomode` skills call it. Both ship in every profile: the command is mapped in `mise.toml` and the skills sit in the `essentials` bundle.
 - `scripts/dotfiles/update.sh` (`just update`) is the single interface for updating every managed layer.
 
 ## Tool Ownership

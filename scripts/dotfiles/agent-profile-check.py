@@ -74,6 +74,7 @@ def check(home):
     run("essentials", "--check")
     # Niche skills compose identically across profiles now; only settings change.
     assert (shared / "modal-serverless-gpu").is_dir()
+    assert all((shared / name / "SKILL.md").is_file() for name in ("pstack", "bro", "potetomode"))
     assert (shared / "review/SKILL.md").is_file()
     assert (shared / "local/SKILL.md").read_text() == "local skill\n"
     assert project in codex.read_text() and "[mcp_servers.host]" in codex.read_text()
@@ -248,7 +249,8 @@ def check_context_views(home):
 
     shared = home / ".agents/skills"
     path = lambda name: str(shared / name / "SKILL.md")
-    personal_only = {"lean4", "proof-skills", "pstack", "bro", "potetomode"}
+    personal_only = {"lean4", "proof-skills"}
+    every_context = {"pstack", "bro", "potetomode"}
     acme_only = {"modal-serverless-gpu", "wrangler", "markdown-linter-fixer"}
     unclaimed = "agent-browser"
     host_entry = '[[skills.config]]\npath = "' + path("review") + '"\nenabled = false\n'
@@ -265,17 +267,19 @@ def check_context_views(home):
         assert (claude_acme / name / "SKILL.md").is_file() and not (claude / name).exists(), name
     for name in personal_only:
         assert (claude / name / "SKILL.md").is_file() and not (claude_acme / name).exists(), name
-    assert all((shared / name / "SKILL.md").is_file() for name in personal_only | acme_only | {unclaimed})
+    for name in every_context:
+        assert (claude / name / "SKILL.md").is_file() and (claude_acme / name / "SKILL.md").is_file(), name
+    assert all((shared / name / "SKILL.md").is_file() for name in personal_only | every_context | acme_only | {unclaimed})
     assert (claude / unclaimed).is_dir() and (claude_acme / unclaimed).is_dir(), "an unclaimed skill follows PATH"
     assert (claude_acme / "review/SKILL.md").is_file(), "core skills compose into every context"
     assert hidden(home / ".codex") == {path(name) for name in acme_only} | {path("review")}
-    assert hidden(home / ".codex-acme") == {path(name) for name in personal_only}
+    assert hidden(home / ".codex-acme") == {path(name) for name in personal_only}, "pstack skills stay visible"
     assert host_entry in (home / ".codex/config.toml").read_text()
     assert os.readlink(home / ".claude-acme/CLAUDE.md") == str(root / ".claude/CLAUDE.md")
     assert os.readlink(home / ".codex-acme/AGENTS.md") == str(root / ".codex/AGENTS.md")
-    niche = personal_only | acme_only | {unclaimed}
-    assert set(run("--list", "--context", "acme").split()) & niche == acme_only | {unclaimed}
-    assert set(run("--list").split()) & niche == personal_only | {unclaimed}
+    niche = personal_only | every_context | acme_only | {unclaimed}
+    assert set(run("--list", "--context", "acme").split()) & niche == every_context | acme_only | {unclaimed}
+    assert set(run("--list").split()) & niche == personal_only | every_context | {unclaimed}
     web_plugin = "frontend-design@claude-plugins-official"
     assert web_plugin in json.loads(run("--plugins"))["plugins"]
     assert web_plugin not in json.loads(run("--plugins", "--context", "acme"))["plugins"]
