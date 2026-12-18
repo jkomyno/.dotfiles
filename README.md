@@ -610,10 +610,12 @@ git-twig falls back to stock Git, without copy-on-write, for Git configuration i
 
 [portless](https://github.com/vercel-labs/portless) gives each dev server a stable `https://<name>.localhost` URL instead of a port. Mise installs it in `essentials`. The shared instructions tell every agent to start servers with `portless run <command>` or the repository's dev script and to read URLs with `portless get <name>`. In a linked worktree, portless prefixes the hostname with the branch name, so each `git wt` worktree of an app gets its own URL. The corpus `portless` niche skill, adapted from upstream together with its OAuth notes, appears when the CLI is on `PATH`.
 
-Setup never touches the system trust store, so run the HTTPS setup once per machine in your own terminal. `portless trust` adds the local certificate authority and can ask for `sudo`. The proxy listens on port 443, and starting it also needs `sudo`, which an agent without a terminal cannot answer. `portless service install` starts the proxy at boot so agents never have to.
+The last setup step, `install:common:portless-trust`, runs `portless trust` on every profile. It creates the local certificate authority and adds it to the system trust store, so `https://<name>.localhost` URLs work without a certificate warning. It can ask for `sudo` or, on macOS, for an authorization dialog. Once the authority is trusted, the step returns without asking. It skips with a note when portless is not installed yet, or when it has no terminal and `sudo` needs a password. A failure warns and lets setup finish. Skip it with `DOTFILES_SKIP_PORTLESS_TRUST=1`. In those cases, run `portless trust` yourself in a terminal. On Linux, Chrome also reads its own NSS database, which portless updates only when `certutil` is installed.
+
+The proxy listens on port 443, and starting it needs `sudo`, which an agent without a terminal cannot answer. `portless service install` starts the proxy at boot so agents never have to.
 
 ```sh
-portless trust             # once: trust the local CA for https://*.localhost
+portless trust             # trust the local CA when setup skipped it
 portless service install   # optional: start the proxy at boot
 portless doctor            # check the proxy, routes, and CA trust
 ```
