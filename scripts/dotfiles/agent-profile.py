@@ -54,11 +54,17 @@ def corpus_overlays():
     return [private] if (private / "skills").is_dir() else []
 
 
+class Niche(NamedTuple):
+    """Niche skills a view composes even when their CLI is missing, and those it never composes."""
+    selected: Tuple[str, ...]
+    excluded: Tuple[str, ...]
+
+
 class View(NamedTuple):
     """One composed skill directory: where, for which harness, with which niche skills."""
     path: Path
     harness: str
-    niche: Tuple[str, ...]
+    niche: Niche
 
 
 def niche_names(roots):
@@ -69,19 +75,38 @@ def corpus_roots():
     return [corpus_source(), *corpus_overlays()]
 
 
+def matching(patterns):
+    available = niche_names(corpus_roots())
+    return {name for name in available for pattern in patterns if fnmatch.fnmatchcase(name, pattern)}
+
+
 def selected_niche(ctx):
     """Niche skills a context composes even when their CLI is not on PATH."""
-    available = niche_names(corpus_roots())
-    patterns = [pattern for bundle in ctx.bundles for pattern in SKILLS.get(bundle, [])] + list(ctx.skills)
-    return tuple(sorted({name for name in available for pattern in patterns if fnmatch.fnmatchcase(name, pattern)}))
+    return matching([pattern for bundle in ctx.bundles for pattern in SKILLS.get(bundle, [])] + list(ctx.skills))
+
+
+def claimed_niche(contexts):
+    """Niche skills a catalog bundle or a work context claims. A context composes a
+    claimed skill only when it selects it; an unclaimed one follows PATH. Without
+    work contexts nothing is claimed, so the personal view composes as it did before
+    contexts existed."""
+    if len(contexts) == 1:
+        return set()
+    bundles = ["essentials", *registry.catalog()]
+    return matching([pattern for bundle in bundles for pattern in SKILLS.get(bundle, [])] +
+                    [pattern for ctx in contexts for pattern in ctx.skills])
+
+
+def niche(selected, contexts):
+    return Niche(tuple(sorted(selected)), tuple(sorted(claimed_niche(contexts) - selected)))
 
 
 def skill_views(contexts):
     """Codex, Pi and OpenCode read the shared ~/.agents/skills, which holds every
     context's skills; each Claude Code home gets only its own context's view."""
-    union = tuple(sorted({name for ctx in contexts for name in selected_niche(ctx)}))
-    return [View(HOME / SHARED, "codex", union)] + [
-        View(ctx.claude_home / "skills", "claude-code", selected_niche(ctx)) for ctx in contexts]
+    union = {name for ctx in contexts for name in selected_niche(ctx)}
+    return [View(HOME / SHARED, "codex", niche(union, contexts))] + [
+        View(ctx.claude_home / "skills", "claude-code", niche(selected_niche(ctx), contexts)) for ctx in contexts]
 
 
 def corpus_python():
@@ -109,12 +134,12 @@ def compose(view, dry_run):
     for overlay in overlays:
         command += ["--overlay", str(overlay)]
     command += ["--harness", view.harness, "--out", str(view.path)]
-    for name in SKILLS["excludedSkills"]:
+    for name in sorted(set(SKILLS["excludedSkills"]) | set(view.niche.excluded)):
         command += ["--exclude-skill", name]
     for name in SKILLS["excludedNicheClis"]:
         command += ["--exclude-niche-cli", name]
-    if view.niche:
-        command += ["--with-niche", *view.niche]
+    if view.niche.selected:
+        command += ["--with-niche", *view.niche.selected]
     if dry_run:
         command.append("--dry-run")
     result = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True)
@@ -152,8 +177,8 @@ def retired_link(rel, path):
     return not shared.exists() or retired_link(SHARED, shared) or path.name in composed
 
 
-def selected_skills(ctx):
-    plan = compose(View(HOME / SHARED, "codex", selected_niche(ctx)), dry_run=True)
+def selected_skills(ctx, contexts):
+    plan = compose(View(HOME / SHARED, "codex", niche(selected_niche(ctx), contexts)), dry_run=True)
     return sorted(entry["name"] for entry in plan["placed"])
 
 
@@ -163,7 +188,7 @@ def hidden_skills(contexts):
     union = compose(shared, dry_run=True)["placed"]
     hidden = {}
     for ctx in contexts:
-        own = set(selected_skills(ctx))
+        own = set(selected_skills(ctx, contexts))
         hidden[ctx.name] = sorted(str(shared.path / e["dest"] / "SKILL.md") for e in union if e["name"] not in own)
     return hidden
 
@@ -467,7 +492,7 @@ def main():
     if chosen is None:
         raise ValueError(f"unknown context {args.context}")
     if args.list:
-        print("\n".join(selected_skills(chosen)))
+        print("\n".join(selected_skills(chosen, contexts)))
         return 0
     if args.list_configs:
         print("\n".join(CONFIGS))

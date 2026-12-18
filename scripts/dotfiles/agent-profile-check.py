@@ -228,8 +228,13 @@ def corpus_path_dirs():
 
 def check_context_views(home):
     root = HERE.parents[1] / "target/home"
+    # Every claimed skill's CLI is on PATH, so only bundles and context skills can keep it out.
+    clis = home / "bin"
+    for name in ("lake", "pstack-skill", "modal", "wrangler", "agent-browser"):
+        write(clis / name, "#!/bin/sh\nexit 0\n")
+        (clis / name).chmod(0o755)
     env = isolated(home, DOTFILES_SELECTION="work system-engineering", DOTFILES_SKILLS_OVERLAY="",
-                   PATH=os.pathsep.join(corpus_path_dirs()))
+                   PATH=os.pathsep.join([str(clis), *corpus_path_dirs()]))
 
     def run(*options):
         result = subprocess.run(["bash", str(HERE / "claude-skill-links.sh"), *options],
@@ -244,14 +249,15 @@ def check_context_views(home):
     shared = home / ".agents/skills"
     path = lambda name: str(shared / name / "SKILL.md")
     personal_only = {"lean4", "proof-skills", "pstack", "bro", "potetomode"}
-    acme_only = {"modal-serverless-gpu", "wrangler"}
+    acme_only = {"modal-serverless-gpu", "wrangler", "markdown-linter-fixer"}
+    unclaimed = "agent-browser"
     host_entry = '[[skills.config]]\npath = "' + path("review") + '"\nenabled = false\n'
     (home / ".codex").mkdir()
     (home / ".codex/config.toml").write_text('model = "host"\n\n' + host_entry)
     (home / ".config/dotfiles").mkdir(parents=True)
     contexts_toml = home / ".config/dotfiles/contexts.toml"
     contexts_toml.write_text('[contexts.acme]\nroot = "~/work/acme"\nbundles = ["machine-learning"]\n'
-                             'skills = ["wrangler"]\n')
+                             'skills = ["wrangler", "markdown-*"]\n')
     run()
     run("--check")
     claude, claude_acme = home / ".claude/skills", home / ".claude-acme/skills"
@@ -259,15 +265,17 @@ def check_context_views(home):
         assert (claude_acme / name / "SKILL.md").is_file() and not (claude / name).exists(), name
     for name in personal_only:
         assert (claude / name / "SKILL.md").is_file() and not (claude_acme / name).exists(), name
-    assert all((shared / name / "SKILL.md").is_file() for name in personal_only | acme_only)
+    assert all((shared / name / "SKILL.md").is_file() for name in personal_only | acme_only | {unclaimed})
+    assert (claude / unclaimed).is_dir() and (claude_acme / unclaimed).is_dir(), "an unclaimed skill follows PATH"
     assert (claude_acme / "review/SKILL.md").is_file(), "core skills compose into every context"
     assert hidden(home / ".codex") == {path(name) for name in acme_only} | {path("review")}
     assert hidden(home / ".codex-acme") == {path(name) for name in personal_only}
     assert host_entry in (home / ".codex/config.toml").read_text()
     assert os.readlink(home / ".claude-acme/CLAUDE.md") == str(root / ".claude/CLAUDE.md")
     assert os.readlink(home / ".codex-acme/AGENTS.md") == str(root / ".codex/AGENTS.md")
-    assert set(run("--list", "--context", "acme").split()) & (personal_only | acme_only) == acme_only
-    assert set(run("--list").split()) & (personal_only | acme_only) == personal_only
+    niche = personal_only | acme_only | {unclaimed}
+    assert set(run("--list", "--context", "acme").split()) & niche == acme_only | {unclaimed}
+    assert set(run("--list").split()) & niche == personal_only | {unclaimed}
     web_plugin = "frontend-design@claude-plugins-official"
     assert web_plugin in json.loads(run("--plugins"))["plugins"]
     assert web_plugin not in json.loads(run("--plugins", "--context", "acme"))["plugins"]
@@ -277,7 +285,9 @@ def check_context_views(home):
     contexts_toml.unlink()
     run()
     run("--check")
-    assert not any((shared / name).exists() for name in acme_only), "a removed context's skills leave the union"
+    assert not (shared / "markdown-linter-fixer").exists(), "a removed context's skills leave the union"
+    assert all((home / ".claude/skills" / name).is_dir() for name in ("modal-serverless-gpu", "wrangler")), \
+        "without work contexts, a skill whose CLI is on PATH composes as before contexts"
     assert hidden(home / ".codex") == {path("review")}, "only the host's own entry remains"
     assert (home / ".claude-acme/settings.json").is_file(), "removing a context keeps its agent home"
 
