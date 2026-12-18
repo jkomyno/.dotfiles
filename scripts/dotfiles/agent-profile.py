@@ -118,8 +118,12 @@ def corpus_python():
         if found:
             return [found]
     mise = shutil.which("mise") or str(HOME / ".local/bin/mise")
-    # Unversioned: setup runs mise locked, and the lockfile only knows the pinned Python.
-    return [mise, "exec", "python", "--", "python3"]
+    # Setup runs mise locked, and the lockfile only knows the pinned Python. Read
+    # the pin from the source config: on a fresh machine this runs before
+    # ~/.config/mise/config.toml is deployed, and an unpinned request is "latest".
+    config = HERE.parents[1] / "target/home/.config/mise/config.toml"
+    return ["env", f"MISE_GLOBAL_CONFIG_FILE={config}", f"MISE_TRUSTED_CONFIG_PATHS={config.parent}",
+            mise, "exec", "python", "--", "python3"]
 
 
 PLANS = {}
