@@ -12,6 +12,7 @@ Read repository instructions and current state first, including `AGENTS.local.md
 
 - Commit, push, or publish a PR only when authorized. Use imperative Conventional Commits without AI attribution. Follow repository delivery conventions. Check the diff and tests before pushing, open requested PRs promptly, and verify the published target.
 - Before editing a PR body, fetch the live body. Change only the requested text and re-read the result.
+- Create worktrees only with `git wt new <branch> [<base>]` (git-twig), which prints the path, and remove them with `git wt rm <path>`. This overrides worktree steps in skills and plugins. Never run `git worktree add` directly.
 - Edit shared skills in the jkomyno/skills corpus or private overlay under its authoring rules. Use `mbx clean` for mbx-managed Rust workspaces. Never run `cargo clean` there or delete `target/` directly.
 
 ## Keyshroud
