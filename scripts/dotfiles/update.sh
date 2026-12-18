@@ -9,7 +9,7 @@
 #   vscode    Install managed VS Code extensions that are missing.
 #   skills    Move the skills corpus submodules to origin/main and recompose the skill views.
 #   codex     Upgrade just the Codex CLI via mise (subset of `mise`).
-#   pi        Upgrade just the pi coding agent via mise (subset of `mise`).
+#   pi        Upgrade just the pi coding agent via mise and refresh its model catalogs.
 #   self      Pull, follow the private checkouts, re-apply dotfiles and work contexts, then restore agent adapters.
 #   all       Update every managed layer from the checked-in revisions (default).
 #
@@ -117,7 +117,12 @@ update_mise() {
 }
 
 update_codex() { update_mise "${CODEX_MISE_TOOL}"; }
-update_pi() { update_mise "${PI_MISE_TOOL}"; }
+update_pi() {
+  update_mise "${PI_MISE_TOOL}" || return 1
+  [[ "${CHECK_ONLY}" == true ]] && return 0
+  log "pi: refreshing model catalogs"
+  run_source_mise exec "${PI_MISE_TOOL}" -- pi update --models
+}
 
 update_bundle() {
   # $1 = human title, $2 = Brewfile path, $3 = kind (cask|brew)

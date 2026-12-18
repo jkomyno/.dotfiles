@@ -126,6 +126,19 @@ check_failure_status() {
   grep -qF "update completed with 1 failed component(s)" "${fixture_root}/failure.out"
 }
 
+check_pi_models() {
+  : >"${fixture_log}"
+  run_update pi
+  grep -qF 'exec github:earendil-works/pi -- pi update --models' "${fixture_log}"
+
+  : >"${fixture_log}"
+  run_update --check pi
+  if grep -qF 'pi update' "${fixture_log}"; then
+    error "pi preview refreshed model catalogs"
+    return 1
+  fi
+}
+
 check_pi_extensions() {
   : >"${fixture_log}"
   run_update plugins
@@ -786,6 +799,7 @@ main() {
   check_all_order
   check_failure_status
   check_pi_extensions
+  check_pi_models
   check_missing_jq_status
   check_agent_homes
   check_bundle_upgrades

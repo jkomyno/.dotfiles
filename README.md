@@ -173,7 +173,7 @@ Mise installs these from [`target/home/.config/mise/config.toml`](./target/home/
 | [`just`](https://github.com/casey/just) | latest | 1.59.0 | `essentials` | macOS, Linux | command runner for project-local recipes (justfiles) |
 | [`neovim`](https://github.com/neovim/neovim) | latest | 0.13.0 | `essentials` | macOS, Linux | programmable terminal editor |
 | [`node`](https://nodejs.org) | 26, 24 | 26.15.1, 24.24.0 | `essentials` | macOS, Linux | JavaScript runtime |
-| [`npm:@openai/codex`](https://github.com/openai/codex) | latest | 0.177.4 | `essentials` | macOS, Linux | OpenAI Codex CLI coding agent |
+| [`npm:@openai/codex`](https://github.com/openai/codex) | latest | 0.179.0 | `essentials` | macOS, Linux | OpenAI Codex CLI coding agent |
 | [`npm:@tryglen/cli`](https://tryglen.com) | latest | 0.52.82 | `essentials` | macOS, Linux | shared team memory and transcript handoff CLI for coding agents |
 | [`npm:ccstatusline`](https://github.com/sirmalloc/ccstatusline) | latest | 2.2.34 | `essentials` | macOS, Linux | Claude Code status line renderer |
 | [`npm:ccusage`](https://github.com/ryoppippi/ccusage) | latest | 20.1.3 | `essentials` | macOS, Linux | Claude Code usage/cost reporter |
@@ -872,7 +872,7 @@ One command updates every managed layer, or just one component. `just update-che
 | `just update vscode` | Install managed VS Code extensions that are missing. |
 | `just update skills` | Move the skills corpus submodules to origin/main and recompose the skill views. |
 | `just update codex` | Upgrade just the Codex CLI via mise (subset of `mise`). |
-| `just update pi` | Upgrade just the pi coding agent via mise (subset of `mise`). |
+| `just update pi` | Upgrade just the pi coding agent via mise and refresh its model catalogs. |
 | `just update self` | Pull, follow the private checkouts, re-apply dotfiles and work contexts, then restore agent adapters. |
 <!-- inventory:update:end -->
 
