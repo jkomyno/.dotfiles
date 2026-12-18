@@ -1,5 +1,6 @@
 include = ["{% set dir = config_source | canonicalize | dirname | quote %}{{ exec(command='bash ' ~ dir ~ '/dotfiles-profile.sh include personal-extras.linux') }}"]
 
 [tools]
+# https://github.com/fish-shell/fish-shell - friendly interactive shell
 # Linux release archives are available through Aqua for fish.
 "aqua:fish-shell/fish-shell" = "latest"

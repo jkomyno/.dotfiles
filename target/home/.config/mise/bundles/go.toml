@@ -1,2 +1,3 @@
 [tools]
+# https://go.dev - Go toolchain
 go = "latest"

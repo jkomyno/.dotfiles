@@ -1,9 +1,11 @@
 [tools]
+# https://mr-boxington.jdx.dev - shared Cargo compilation cache (mbx)
 # Select mbx before Rust's ~/.cargo/bin, which can contain an older Cargo install.
 # The Rust tool's mr_boxington option supplies Cargo wrapping natively.
 mr-boxington = "latest"
 # https://lean-lang.org - theorem prover and programming language
 "github:leanprover/lean4" = "latest"
+# https://www.rust-lang.org - Rust toolchain
 # mr_boxington wraps plain Cargo commands through Mr Boxington (mbx): a shared,
 # content-addressed compilation cache across projects and worktrees with
 # budgeted collection of managed target/ directories (docs: mr-boxington.jdx.dev).
@@ -40,4 +42,5 @@ ast-grep = "latest"
 taplo = "latest"
 # https://github.com/crate-ci/typos - source-code spell checker
 typos = "latest"
+# https://github.com/rhysd/actionlint - GitHub Actions workflow linter
 actionlint = "1.7.12"

@@ -1,8 +1,11 @@
 [tools]
+# https://github.com/npm/cli - Node.js package manager
 # Track npm independently from the older version bundled with Node.
 "npm:npm" = "12"
+# https://nodejs.org - JavaScript runtime
 # Keep the latest patch from both majors, with 26 selected by default.
 node = ["26", "24"]
+# https://www.python.org - Python runtime
 # Upgrade pip independently from the version bundled with each Python release.
 python = { version = "3.15", postinstall = "python -m pip install --upgrade pip" }
 # https://github.com/oven-sh/bun - JavaScript runtime, package manager, and bundler
@@ -24,6 +27,7 @@ hunk = "latest"
 # https://github.com/leostera/git-twig - copy-on-write Git worktrees, used as `git twig`;
 # target/home/.local/bin/git-wt places agent worktrees with it
 "github:leostera/git-twig" = "latest"
+# https://www.gnu.org/software/coreutils - GNU core utilities, used only for timeout
 # macOS lacks timeout; Linux already provides it through system coreutils.
 # Expose only timeout from GNU coreutils, preserving macOS's other utilities.
 "conda:coreutils" = { version = "latest", os = ["macos"], postinstall = 'find "$MISE_TOOL_INSTALL_PATH/.mise-bins" -mindepth 1 ! -name timeout -delete' }
