@@ -45,12 +45,13 @@ setup_plan=(
   "task|install:common:vscode-extensions|install/common/vscode-extensions.sh"
   "task|install:macos:defaults|install/macos/common/defaults.sh"
   "task|install:macos:fairy-cursor|tasks/install/macos/fairy-cursor"
+  "task|install:common:portless-trust|tasks/install/common/portless-trust.sh"
 )
 
 # Steps allowed to fail without aborting the staged run. These fetch things over
 # the network (the Claude Code installer, coding-agent plugins, local-LLM assets)
 # or depend on host state a fresh/headless run may lack (sudo for the tailscaled
-# daemon), so a flaky download or
+# daemon or the portless CA), so a flaky download or
 # a missing prerequisite must not block the remaining setup (notably macOS
 # defaults, which runs after them). They can also be skipped outright via their
 # own DOTFILES_SKIP_* env vars.
@@ -62,6 +63,7 @@ optional_steps=(
   "install:common:claude"
   "install:common:agents"
   "install:common:vscode-extensions"
+  "install:common:portless-trust"
 )
 
 step_is_optional() {

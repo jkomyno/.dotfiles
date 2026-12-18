@@ -143,6 +143,7 @@ A profile selects bundles. Every profile includes `essentials`. Add `web`, `go`,
 | 22 | `install:common:vscode-extensions` | macOS, Linux | `full` | warns, continues | Install managed VS Code extensions when they are missing |
 | 23 | `install:macos:defaults` | macOS | `full` | stops setup | Apply managed macOS defaults |
 | 24 | `install:macos:fairy-cursor` | macOS | every profile | stops setup | Install Fairy Cursor on macOS 26 and newer |
+| 25 | `install:common:portless-trust` | macOS, Linux | every profile | warns, continues | Trust the portless local CA so HTTPS .localhost dev server URLs work |
 <!-- inventory:setup:end -->
 
 ### Command-line tools and runtimes
