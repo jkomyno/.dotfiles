@@ -12,6 +12,7 @@ expected_tasks=(
   "install:common:git"
   "install:common:git-signing"
   "install:common:mise"
+  "install:common:portless-trust"
   "install:common:private"
   "install:common:rust-cache"
   "install:common:ssh"
@@ -130,6 +131,19 @@ install_mise
   fi
 }
 
+check_portless_trust_runs_last() {
+  local profile last
+  for profile in essentials work full; do
+    last="$("${SCRIPT_DIR}/mise-setup-staged.sh" --plan --profile "${profile}" --skip mise:bootstrap:dotfiles:apply 2>/dev/null |
+      awk '$1 ~ /^[0-9]+$/ { name = $3 } END { print name }')"
+    if [[ "${last}" != install:common:portless-trust ]]; then
+      error "${profile} setup plan ends with ${last:-nothing}, not install:common:portless-trust"
+      return 1
+    fi
+  done
+  info "every profile ends setup with install:common:portless-trust"
+}
+
 main() {
   check_task_targets
   check_mise_tasks
@@ -140,6 +154,7 @@ main() {
   work_plan="$("${SCRIPT_DIR}/mise-setup-staged.sh" --check --profile work --with go 2>&1)"
   grep -Fq 'bundles: essentials web go' <<<"${work_plan}"
   "${SCRIPT_DIR}/mise-setup-staged.sh" --plan --from install:common:mise --until install:common:git-signing >/dev/null
+  check_portless_trust_runs_last
   "${SCRIPT_DIR}/configure-check.sh"
 }
 

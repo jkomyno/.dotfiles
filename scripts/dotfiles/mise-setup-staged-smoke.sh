@@ -15,7 +15,8 @@ Usage: scripts/dotfiles/mise-setup-staged-smoke.sh [options]
 
 Run the safe staged setup subset against a temporary HOME. This applies the
 mise bootstrap dotfiles slice and runs the post-apply Git/Git-signing/GitHub steps without
-touching the real HOME.
+touching the real HOME. It then runs the portless trust step without a terminal
+against a fake portless and a fake sudo.
 
 Options:
   --keep-temp   Keep the temporary HOME for inspection.
@@ -135,6 +136,104 @@ verify_smoke_home() {
   assert_absent "${smoke_home}/.gitconfig"
 }
 
+# Run only the portless trust step in a new session, so it has no terminal, with
+# a PATH that holds only the fakes in ${fake_bin} and the system tools.
+run_portless_trust_step() {
+  local fake_bin="$1"
+  shift
+  env -u MISE_DATA_DIR -u MISE_CACHE_DIR -u MISE_STATE_DIR -u MISE_CONFIG_DIR \
+    "$@" \
+    DOTFILES_SELECTION=essentials MISE_LOCKED=1 MISE_AUTO_INSTALL=0 MISE_NOT_FOUND_AUTO_INSTALL=0 MISE_EXEC_AUTO_INSTALL=0 \
+    MISE_INSTALL_PATH="$(mise_bin)" \
+    PATH="${fake_bin}:/usr/bin:/bin:/usr/sbin:/sbin" \
+    HOME="${smoke_home}/portless" \
+    XDG_CACHE_HOME="${smoke_home}/portless/.cache" \
+    XDG_CONFIG_HOME="${smoke_home}/portless/.config" \
+    XDG_DATA_HOME="${smoke_home}/portless/.local/share" \
+    XDG_STATE_HOME="${smoke_home}/portless/.local/state" \
+    python3 -c 'import os, sys
+pid = os.fork()
+if pid == 0:
+    os.setsid()
+    os.execvp(sys.argv[1], sys.argv[1:])
+status = os.waitpid(pid, 0)[1]
+sys.exit(os.WEXITSTATUS(status) if os.WIFEXITED(status) else 1)' \
+    "${SCRIPT_DIR}/mise-setup-staged.sh" --only install:common:portless-trust </dev/null 2>&1
+}
+
+write_fake() {
+  local path="$1"
+  local body="$2"
+  printf '#!/bin/sh\n%s\n' "${body}" >"${path}"
+  chmod +x "${path}"
+}
+
+expect_portless_calls() {
+  local scenario="$1"
+  local expected="$2"
+  local calls="${smoke_home}/portless/calls"
+  local actual=""
+
+  [[ ! -f "${calls}" ]] || actual="$(cat "${calls}")"
+  rm -f "${calls}"
+  if [[ "${actual}" != "${expected}" ]]; then
+    error "portless trust step ${scenario}: expected portless calls '${expected}', got '${actual}'"
+    return 1
+  fi
+}
+
+expect_output() {
+  local scenario="$1"
+  local expected="$2"
+  local output="$3"
+
+  if ! grep -Fq "${expected}" <<<"${output}"; then
+    printf '%s\n' "${output}" >&2
+    error "portless trust step ${scenario}: expected output '${expected}'"
+    return 1
+  fi
+}
+
+check_portless_trust_step() {
+  local bin="${smoke_home}/portless/bin"
+  local no_portless="${smoke_home}/portless/no-portless-bin"
+  local output
+
+  mkdir -p "${bin}" "${no_portless}"
+  write_fake "${bin}/portless" "printf '%s\\n' \"\$*\" >>'${smoke_home}/portless/calls'"
+  write_fake "${bin}/sudo" 'exit 1'
+  write_fake "${no_portless}/sudo" 'exit 1'
+
+  output="$(run_portless_trust_step "${bin}")" || {
+    printf '%s\n' "${output}" >&2
+    error "portless trust step failed without a terminal"
+    return 1
+  }
+  expect_portless_calls "without a terminal or sudo" ""
+  expect_output "without a terminal or sudo" "Skipping portless trust: no terminal for sudo" "${output}"
+
+  output="$(run_portless_trust_step "${no_portless}")"
+  expect_portless_calls "without portless" ""
+  expect_output "without portless" "Skipping portless trust: portless is not installed yet" "${output}"
+
+  write_fake "${bin}/sudo" 'exit 0'
+  output="$(run_portless_trust_step "${bin}" DOTFILES_SKIP_PORTLESS_TRUST=1)"
+  expect_portless_calls "with DOTFILES_SKIP_PORTLESS_TRUST=1" ""
+
+  output="$(run_portless_trust_step "${bin}")"
+  expect_portless_calls "with passwordless sudo" "trust"
+
+  write_fake "${bin}/portless" 'exit 1'
+  output="$(run_portless_trust_step "${bin}")" || {
+    printf '%s\n' "${output}" >&2
+    error "a failed portless trust stopped setup"
+    return 1
+  }
+  expect_output "when portless fails" "Run 'portless trust' in a terminal" "${output}"
+  expect_output "when portless fails" "optional step failed: install:common:portless-trust" "${output}"
+  info "portless trust step skips without a terminal or portless and never stops setup"
+}
+
 main() {
   parse_args "$@"
   trap cleanup EXIT
@@ -148,6 +247,7 @@ main() {
   log "Running staged setup smoke test against temporary HOME"
   run_safe_staged_subset
   verify_smoke_home
+  check_portless_trust_step
 }
 
 main "$@"
