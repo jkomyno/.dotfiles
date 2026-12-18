@@ -227,9 +227,9 @@ def tool_comments(text):
 def locked(lock, key, requested):
     entries = lock.get("tools", {}).get(key, [])
     for entry in entries:
-        if requested in entry.get("specifiers", []):
+        if requested in entry.get("specifiers", [requested]):
             return entry["version"]
-    return entries[0]["version"] if len(entries) == 1 else "not locked"
+    return "not locked"
 
 
 def platforms(spec, linux_only):
