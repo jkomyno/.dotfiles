@@ -198,7 +198,7 @@ def includes(config_text):
     result = []
     for entry in tomllib.loads(config_text).get("include", []):
         literal = re.search(r"/bundles/([a-z-]+)\.toml$", entry)
-        name = literal.group(1) if literal else re.search(r"include ([a-z.-]+)'", entry).group(1)
+        name = literal.group(1) if literal else re.search(r"include ([a-z.-]+)[\"']", entry).group(1)
         if name == "splash":
             result.append(("splash-enabled.toml", splash_bundle, False))
         else:

@@ -1,4 +1,14 @@
-include = ["{% set dir = config_source | canonicalize | dirname | quote %}{{ exec(command='bash ' ~ dir ~ '/dotfiles-profile.sh include personal-extras.linux') }}"]
+include = [
+  '''
+  {%- set dir = config_source | canonicalize | dirname -%}
+  {%- set script = dir ~ "/dotfiles-profile.sh" -%}
+  {%- set profile = get_env(name="HOME") ~ "/.config/dotfiles/profile" -%}
+  {%- set stamp = script | last_modified -%}
+  {%- if profile is file %}{% set profile_stamp = profile | last_modified %}{% set stamp = stamp ~ ":" ~ profile_stamp %}{% endif -%}
+  {%- set inputs = get_env(name="DOTFILES_SELECTION", default="") ~ ":" ~ get_env(name="DOTFILES_LOCK_CATALOG", default="") -%}
+  {{- exec(command="bash " ~ script | quote ~ " include personal-extras.linux", cache_key="dotfiles-include:personal-extras.linux:" ~ script ~ ":" ~ profile ~ ":" ~ stamp ~ ":" ~ inputs, cache_duration="1d") -}}
+  ''',
+]
 
 [tools]
 # https://github.com/fish-shell/fish-shell - friendly interactive shell

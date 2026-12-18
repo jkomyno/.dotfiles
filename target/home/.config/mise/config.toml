@@ -1,14 +1,65 @@
 min_version = "2026.11.8"
 # Keep essentials ahead of web so standalone npm and pnpm win over Node and Corepack.
 # Resolve the source path so an existing global symlink works immediately after pulling.
+# Each profile lookup runs bash, and mise loads this file on every prompt hook and
+# shim call. Cache each answer for a day, keyed on everything that can change it:
+# the selector script, the saved profile, and the selection overrides.
 include = [
   "{{ config_source | canonicalize | dirname }}/bundles/essentials.toml",
-  "{% set dir = config_source | canonicalize | dirname | quote %}{{ exec(command='bash ' ~ dir ~ '/dotfiles-profile.sh include web') }}",
-  "{% set dir = config_source | canonicalize | dirname | quote %}{{ exec(command='bash ' ~ dir ~ '/dotfiles-profile.sh include go') }}",
-  "{% set dir = config_source | canonicalize | dirname | quote %}{{ exec(command='bash ' ~ dir ~ '/dotfiles-profile.sh include system-engineering') }}",
-  "{% set dir = config_source | canonicalize | dirname | quote %}{{ exec(command='bash ' ~ dir ~ '/dotfiles-profile.sh include machine-learning') }}",
-  "{% set dir = config_source | canonicalize | dirname | quote %}{{ exec(command='bash ' ~ dir ~ '/dotfiles-profile.sh include personal-extras') }}",
-  "{% set dir = config_source | canonicalize | dirname | quote %}{{ exec(command='bash ' ~ dir ~ '/dotfiles-profile.sh include splash') }}",
+  '''
+  {%- set dir = config_source | canonicalize | dirname -%}
+  {%- set script = dir ~ "/dotfiles-profile.sh" -%}
+  {%- set profile = get_env(name="HOME") ~ "/.config/dotfiles/profile" -%}
+  {%- set stamp = script | last_modified -%}
+  {%- if profile is file %}{% set profile_stamp = profile | last_modified %}{% set stamp = stamp ~ ":" ~ profile_stamp %}{% endif -%}
+  {%- set inputs = get_env(name="DOTFILES_SELECTION", default="") ~ ":" ~ get_env(name="DOTFILES_LOCK_CATALOG", default="") -%}
+  {{- exec(command="bash " ~ script | quote ~ " include web", cache_key="dotfiles-include:web:" ~ script ~ ":" ~ profile ~ ":" ~ stamp ~ ":" ~ inputs, cache_duration="1d") -}}
+  ''',
+  '''
+  {%- set dir = config_source | canonicalize | dirname -%}
+  {%- set script = dir ~ "/dotfiles-profile.sh" -%}
+  {%- set profile = get_env(name="HOME") ~ "/.config/dotfiles/profile" -%}
+  {%- set stamp = script | last_modified -%}
+  {%- if profile is file %}{% set profile_stamp = profile | last_modified %}{% set stamp = stamp ~ ":" ~ profile_stamp %}{% endif -%}
+  {%- set inputs = get_env(name="DOTFILES_SELECTION", default="") ~ ":" ~ get_env(name="DOTFILES_LOCK_CATALOG", default="") -%}
+  {{- exec(command="bash " ~ script | quote ~ " include go", cache_key="dotfiles-include:go:" ~ script ~ ":" ~ profile ~ ":" ~ stamp ~ ":" ~ inputs, cache_duration="1d") -}}
+  ''',
+  '''
+  {%- set dir = config_source | canonicalize | dirname -%}
+  {%- set script = dir ~ "/dotfiles-profile.sh" -%}
+  {%- set profile = get_env(name="HOME") ~ "/.config/dotfiles/profile" -%}
+  {%- set stamp = script | last_modified -%}
+  {%- if profile is file %}{% set profile_stamp = profile | last_modified %}{% set stamp = stamp ~ ":" ~ profile_stamp %}{% endif -%}
+  {%- set inputs = get_env(name="DOTFILES_SELECTION", default="") ~ ":" ~ get_env(name="DOTFILES_LOCK_CATALOG", default="") -%}
+  {{- exec(command="bash " ~ script | quote ~ " include system-engineering", cache_key="dotfiles-include:system-engineering:" ~ script ~ ":" ~ profile ~ ":" ~ stamp ~ ":" ~ inputs, cache_duration="1d") -}}
+  ''',
+  '''
+  {%- set dir = config_source | canonicalize | dirname -%}
+  {%- set script = dir ~ "/dotfiles-profile.sh" -%}
+  {%- set profile = get_env(name="HOME") ~ "/.config/dotfiles/profile" -%}
+  {%- set stamp = script | last_modified -%}
+  {%- if profile is file %}{% set profile_stamp = profile | last_modified %}{% set stamp = stamp ~ ":" ~ profile_stamp %}{% endif -%}
+  {%- set inputs = get_env(name="DOTFILES_SELECTION", default="") ~ ":" ~ get_env(name="DOTFILES_LOCK_CATALOG", default="") -%}
+  {{- exec(command="bash " ~ script | quote ~ " include machine-learning", cache_key="dotfiles-include:machine-learning:" ~ script ~ ":" ~ profile ~ ":" ~ stamp ~ ":" ~ inputs, cache_duration="1d") -}}
+  ''',
+  '''
+  {%- set dir = config_source | canonicalize | dirname -%}
+  {%- set script = dir ~ "/dotfiles-profile.sh" -%}
+  {%- set profile = get_env(name="HOME") ~ "/.config/dotfiles/profile" -%}
+  {%- set stamp = script | last_modified -%}
+  {%- if profile is file %}{% set profile_stamp = profile | last_modified %}{% set stamp = stamp ~ ":" ~ profile_stamp %}{% endif -%}
+  {%- set inputs = get_env(name="DOTFILES_SELECTION", default="") ~ ":" ~ get_env(name="DOTFILES_LOCK_CATALOG", default="") -%}
+  {{- exec(command="bash " ~ script | quote ~ " include personal-extras", cache_key="dotfiles-include:personal-extras:" ~ script ~ ":" ~ profile ~ ":" ~ stamp ~ ":" ~ inputs, cache_duration="1d") -}}
+  ''',
+  '''
+  {%- set dir = config_source | canonicalize | dirname -%}
+  {%- set script = dir ~ "/dotfiles-profile.sh" -%}
+  {%- set profile = get_env(name="HOME") ~ "/.config/dotfiles/profile" -%}
+  {%- set stamp = script | last_modified -%}
+  {%- if profile is file %}{% set profile_stamp = profile | last_modified %}{% set stamp = stamp ~ ":" ~ profile_stamp %}{% endif -%}
+  {%- set inputs = get_env(name="DOTFILES_SELECTION", default="") ~ ":" ~ get_env(name="DOTFILES_LOCK_CATALOG", default="") -%}
+  {{- exec(command="bash " ~ script | quote ~ " include splash", cache_key="dotfiles-include:splash:" ~ script ~ ":" ~ profile ~ ":" ~ stamp ~ ":" ~ inputs, cache_duration="1d") -}}
+  ''',
 ]
 
 # Installing global tools, including on-demand shell activation, must preserve
