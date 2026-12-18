@@ -1,0 +1,37 @@
+#!/bin/sh
+
+set -eu
+
+usage() {
+  printf 'Usage: antislop [-p "system prompt"] [@file ...] "prompt"\n'
+}
+
+system_prompt='Edit for clarity. Preserve facts, code, links, and Markdown formatting.'
+
+case "${1-}" in
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  -p | --system-prompt)
+    if [ "$#" -lt 2 ]; then
+      usage >&2
+      exit 2
+    fi
+    system_prompt="$2"
+    shift 2
+    ;;
+esac
+
+if [ "${1-}" = -- ]; then
+  shift
+fi
+
+if [ "$#" -eq 0 ]; then
+  usage >&2
+  exit 2
+fi
+
+exec pi --print --model local-mlx/qwen38-27b-antislop \
+  --no-session --no-tools --no-extensions --no-mcp --no-skills --no-context-files \
+  --system-prompt "$system_prompt" -- "$@"

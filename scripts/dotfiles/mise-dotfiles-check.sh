@@ -278,6 +278,7 @@ verify_dotfiles() {
     verify_absent ".handy"
     verify_absent ".local/bin/coffee"
     verify_absent ".local/bin/keychain-run"
+    verify_absent ".local/bin/lidawake"
     verify_absent ".config/fish/conf.d/nanobrew.fish"
     verify_absent ".config/fish/conf.d/macos-apps.fish"
     verify_absent ".config/fish/functions/ct.fish"
@@ -288,6 +289,7 @@ verify_dotfiles() {
       return 1
     fi
   else
+    verify_symlink ".local/bin/lidawake" "target/home/.local/bin/lidawake"
     verify_no_template_delimiters "Library/LaunchAgents/sh.paseo.daemon.plist"
     verify_no_template_delimiters "Library/LaunchAgents/com.jkomyno.rust-cache-maintenance.plist"
     verify_absent "Library/Application Support/Mozilla.sccache/config"

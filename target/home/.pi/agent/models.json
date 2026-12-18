@@ -23,6 +23,21 @@
             "supportsStrictMode": false,
             "thinkingFormat": "qwen-chat-template"
           }
+        },
+        {
+          "id": "qwen38-27b-antislop",
+          "name": "Qwen 3.8 27B Antislop (MLX 4-bit)",
+          "input": ["text"],
+          "reasoning": false,
+          "contextWindow": 16384,
+          "maxTokens": 4096,
+          "samplingParams": { "temperature": 0.2 },
+          "compat": {
+            "supportsStore": false,
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStrictMode": false
+          }
         }
       ]
     }

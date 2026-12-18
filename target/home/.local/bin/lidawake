@@ -1,0 +1,181 @@
+#!/bin/bash
+# Keep macOS awake with the lid closed while any watched app is running.
+set -euo pipefail
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin LC_ALL=C
+umask 077
+
+readonly label=com.jkomyno.lidawake
+readonly service="system/$label"
+readonly plist="/Library/LaunchDaemons/$label.plist"
+readonly state_dir="/var/db/$label"
+readonly restore_marker="$state_dir/restore-sleep"
+readonly worker="$state_dir/lidawake"
+
+usage() {
+  cat <<'EOF'
+Usage: lidawake enable | status | disable
+
+Enable a macOS service that prevents idle and closed-lid sleep while
+Ghostty, Claude, Codex, or Pi is running for your account. It works on
+AC and battery, even when a watched app is idle. Enable and disable
+require administrator authentication.
+EOF
+}
+
+watched_apps() {
+  ps -axww -o uid= -o comm= | awk -v uid="$1" '
+    $1 != uid { next }
+    /\/\.codex\/packages\/app-server-daemon\// { next }
+    {
+      sub(/^[[:space:]]*[0-9]+[[:space:]]+/, "")
+      sub(/^.*\//, "")
+      name = tolower($0)
+      if ((name == "ghostty" || name == "claude" || name == "codex" || name == "pi") && !seen[name]++)
+        print name
+    }
+  '
+}
+
+sleep_disabled() {
+  pmset -g live | awk '
+    /^Currently in use:/ { live = 1 }
+    $1 == "SleepDisabled" { value = $2; found = 1 }
+    END {
+      if (!live || (found && value !~ /^[01]$/)) exit 1
+      print (found ? value : 0)
+    }
+  '
+}
+
+set_sleep_disabled() {
+  if ! pmset -a disablesleep "$1" || [[ "$(sleep_disabled)" != "$1" ]]; then
+    printf 'lidawake: failed to set SleepDisabled=%s\n' "$1" >&2
+    return 1
+  fi
+}
+
+restore_sleep() {
+  [[ -f "$restore_marker" ]] || return 0
+  set_sleep_disabled 0 && rm -f "$restore_marker"
+}
+
+reconcile() {
+  local apps current
+  apps="$(watched_apps "$1")" || return 1
+  if [[ -z "$apps" ]]; then
+    restore_sleep
+    return
+  fi
+  current="$(sleep_disabled)" || {
+    echo 'lidawake: could not read SleepDisabled' >&2
+    return 1
+  }
+  [[ "$current" == 0 ]] || return 0
+  # Record ownership before changing the global setting. A replacement worker
+  # can retry the restore even if this process is killed or macOS restarts.
+  touch "$restore_marker" && set_sleep_disabled 1
+}
+
+watch() {
+  exec 9>>"$state_dir/power.lock"
+  lockf -t 30 9
+  [[ -f "$plist" ]] || return 0
+  trap 'exit 0' HUP INT TERM
+  trap restore_sleep EXIT
+  while :; do
+    reconcile "$1"
+    sleep 2
+  done
+}
+
+lock_service() {
+  install -d -o root -g wheel -m 0700 "$state_dir"
+  exec 8>>"$state_dir/service.lock"
+  lockf -t 30 8
+}
+
+enable_service() (
+  lock_service
+  if launchctl print "$service" >/dev/null 2>&1; then
+    echo 'lidawake: service already enabled'
+    return
+  fi
+  install -o root -g wheel -m 0700 "$0" "$worker"
+  definition="$(mktemp "$state_dir/launchd.XXXXXX")"
+  trap 'rm -f "$definition"' EXIT
+  cat >"$definition" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>$label</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>$worker</string>
+    <string>_watch</string>
+    <string>$1</string>
+  </array>
+  <key>KeepAlive</key>
+  <true/>
+</dict>
+</plist>
+EOF
+  plutil -lint "$definition" >/dev/null
+  install -o root -g wheel -m 0644 "$definition" "$plist"
+  if ! launchctl bootstrap system "$plist"; then
+    rm -f "$plist"
+    return 1
+  fi
+  echo 'lidawake: service enabled'
+)
+
+disable_service() {
+  lock_service
+  if launchctl print "$service" >/dev/null 2>&1; then
+    launchctl bootout "$service"
+  fi
+  exec 9>>"$state_dir/power.lock"
+  lockf -t 30 9
+  restore_sleep
+  rm -f "$plist" "$worker"
+  echo 'lidawake: service disabled'
+}
+
+status() {
+  if launchctl print "$service" >/dev/null 2>&1; then
+    echo 'lidawake: service enabled'
+  else
+    echo 'lidawake: service disabled'
+  fi
+  local apps current
+  apps="$(watched_apps "$1")"
+  current="$(sleep_disabled)"
+  printf 'Watched apps running: %s\nSleepDisabled: %s\n' "${apps//$'\n'/, }" "$current"
+}
+
+as_root() {
+  if ((EUID == 0)); then
+    exec "$0" "$@"
+  fi
+  exec sudo -- "$0" "$@"
+}
+
+account_uid="${SUDO_UID:-$EUID}"
+case "${1:-status}" in
+enable) as_root _enable "$account_uid" ;;
+disable) as_root _disable ;;
+status) status "$account_uid" ;;
+help | -h | --help) usage ;;
+_enable | _watch)
+  [[ "$EUID" == 0 && "${2:-}" =~ ^[1-9][0-9]*$ ]] || exit 2
+  if [[ "$1" == _enable ]]; then enable_service "$2"; else watch "$2"; fi
+  ;;
+_disable)
+  [[ "$EUID" == 0 ]] || exit 2
+  disable_service
+  ;;
+*)
+  usage >&2; exit 2
+  ;;
+esac
