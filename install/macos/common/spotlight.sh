@@ -64,8 +64,15 @@ require_root() {
   sudo -v
 }
 
-can_read_config() {
-  [[ -n "${DOTFILES_SPOTLIGHT_PLIST:-}" ]] || sudo -n -v 2>/dev/null
+# Prints how far the privacy list can be read: readable, unreadable or locked.
+config_access() {
+  if [[ -z "${DOTFILES_SPOTLIGHT_PLIST:-}" ]] && ! sudo -n -v 2>/dev/null; then
+    echo locked
+  elif as_root test -r "${PLIST}" 2>/dev/null; then
+    echo readable
+  else
+    echo unreadable
+  fi
 }
 
 exclusions() {
@@ -90,18 +97,18 @@ restart_mds() {
 }
 
 check() {
-  local path state count stale=0 readable=0
-  can_read_config && readable=1
+  local path state count stale=0 access
+  access="$(config_access)"
   for path in "${PATHS[@]}"; do
     if [[ ! -e "${path}" ]]; then
       log "${path}: missing, skipped"
       continue
     fi
-    if ((readable)); then
-      if is_excluded "${path}"; then state="excluded"; else state="NOT excluded"; fi
-    else
-      state="exclusion unknown (sudo needs a password)"
-    fi
+    case "${access}" in
+      readable) if is_excluded "${path}"; then state="excluded"; else state="NOT excluded"; fi ;;
+      unreadable) state="exclusion unknown (give this terminal Full Disk Access)" ;;
+      locked) state="exclusion unknown (sudo needs a password)" ;;
+    esac
     count="$(indexed_count "${path}")"
     [[ "${count}" == "0" ]] || stale=1
     log "${path}: ${state}, ${count} indexed items"
@@ -131,7 +138,7 @@ case "${MODE}" in
 esac
 
 require_root
-as_root test -f "${PLIST}" || die "${PLIST} not found or unreadable; grant this terminal Full Disk Access and rerun"
+as_root test -r "${PLIST}" 2>/dev/null || die "${PLIST} not found or unreadable; grant this terminal Full Disk Access and rerun"
 as_root "${PLISTBUDDY}" -c 'Print :Exclusions' "${PLIST}" >/dev/null 2>&1 ||
   as_root "${PLISTBUDDY}" -c 'Add :Exclusions array' "${PLIST}"
 changed=0
