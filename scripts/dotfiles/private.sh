@@ -56,8 +56,10 @@ check_out() {
     warn "private: ${path} is not a submodule of this checkout"
     return 1
   }
-  if ! git ls-remote --quiet --exit-code "${url}" HEAD >/dev/null 2>&1; then
+  local err
+  if ! err="$(git ls-remote --quiet --exit-code "${url}" HEAD 2>&1 >/dev/null)"; then
     info "private: ${url} is not readable without a prompt; skipping ${path} (sign in with gh auth login, then run: just private)"
+    [[ -z "${err}" ]] || info "private: git said: ${err//$'\n'/; }"
     return 0
   fi
   if [[ "${CHECK_ONLY}" == true ]]; then
