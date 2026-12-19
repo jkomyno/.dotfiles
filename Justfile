@@ -63,6 +63,10 @@ tailscale *args:
 screen-sharing *args:
     @bash install/macos/common/screen-sharing.sh {{args}}
 
+# Keep ~/work and the pnpm store out of Spotlight (needs sudo). Status: --check. Undo: --remove.
+spotlight *args:
+    @bash install/macos/common/spotlight.sh {{args}}
+
 # Manage periodic Rust target cleanup. Preview: just rust-cache --dry-run. Run now: --run.
 rust-cache *args:
     @bash install/common/rust-cache.sh {{args}}

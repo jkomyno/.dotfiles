@@ -825,6 +825,7 @@ Repeatable operator tasks live in the root [`Justfile`](./Justfile). After `setu
 | `just services-check` |  | Validate Linux user-service units and lifecycle handling without changing the real manager. |
 | `just setup-plan` | `*args` | Print the staged mise setup order without running installers. |
 | `just setup-smoke` |  | Run the safe staged setup subset against a temporary HOME. |
+| `just spotlight` | `*args` | Keep ~/work and the pnpm store out of Spotlight (needs sudo). Status: --check. Undo: --remove. |
 | `just status` |  | Show source git status. |
 | `just tailscale` | `*args` | Install the tailscaled system daemon and guide joining the tailnet (also part of staged setup). |
 | `just tasks-check` |  | Validate mise task wrappers without running installers. |
@@ -833,6 +834,8 @@ Repeatable operator tasks live in the root [`Justfile`](./Justfile). After `setu
 | `just versions` |  | Check third-party mise versions and lockfile refreshes without writing. |
 | `just versions-update` |  | Upgrade matching third-party mise versions and refresh target/home/.config/mise/mise.lock. |
 <!-- inventory:recipes:end -->
+
+`just spotlight` keeps agent churn out of the Spotlight index. Spotlight already skips folders whose name starts with a dot, which covers `~/.cargo`, `~/.rustup`, `~/.npm`, `~/.local/share/mise`, `~/.cache` and `~/.worktrees`. The visible trees, meaning `node_modules`, `target`, `venv` and `__pycache__` under `~/work` plus the pnpm store in `~/Library/pnpm`, can only be excluded by path. The script adds both paths to the Spotlight privacy list in the data volume's `VolumeConfiguration.plist` and restarts `mds`. It needs sudo, and the terminal may need Full Disk Access. `just spotlight --check` reports each path's indexed item count without changing anything.
 
 ### Select a machine profile
 
