@@ -1,3 +1,11 @@
 [dotfiles]
+"~/.local/share/qBittorrent/nova3/engines/eztv.py" = { source = "target/home/Library/Application Support/qBittorrent/nova3/engines/eztv.py", mode = "symlink" }
+"~/.local/share/qBittorrent/nova3/engines/jackett.py" = { source = "target/home/Library/Application Support/qBittorrent/nova3/engines/jackett.py", mode = "copy" }
+"~/.local/share/qBittorrent/nova3/engines/limetorrents.py" = { source = "target/home/Library/Application Support/qBittorrent/nova3/engines/limetorrents.py", mode = "symlink" }
 "~/.local/share/qBittorrent/nova3/engines/one337x.py" = { source = "target/home/Library/Application Support/qBittorrent/nova3/engines/one337x.py", mode = "symlink" }
+"~/.local/share/qBittorrent/nova3/engines/piratebay.py" = { source = "target/home/Library/Application Support/qBittorrent/nova3/engines/piratebay.py", mode = "symlink" }
+"~/.local/share/qBittorrent/nova3/engines/solidtorrents.py" = { source = "target/home/Library/Application Support/qBittorrent/nova3/engines/solidtorrents.py", mode = "symlink" }
 "~/.local/share/qBittorrent/nova3/engines/thepiratebay.py" = { source = "target/home/Library/Application Support/qBittorrent/nova3/engines/thepiratebay.py", mode = "symlink" }
+"~/.local/share/qBittorrent/nova3/engines/torlock.py" = { source = "target/home/Library/Application Support/qBittorrent/nova3/engines/torlock.py", mode = "symlink" }
+"~/.local/share/qBittorrent/nova3/engines/torrentproject.py" = { source = "target/home/Library/Application Support/qBittorrent/nova3/engines/torrentproject.py", mode = "symlink" }
+"~/.local/share/qBittorrent/nova3/engines/torrentscsv.py" = { source = "target/home/Library/Application Support/qBittorrent/nova3/engines/torrentscsv.py", mode = "symlink" }

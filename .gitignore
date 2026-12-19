@@ -354,3 +354,6 @@ Cargo.lock
 !target/home/
 !target/home/**/
 !target/home/**
+
+# qBittorrent Jackett plugin settings, which hold an API key
+jackett.json
