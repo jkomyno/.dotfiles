@@ -68,6 +68,16 @@ followups_report() {
   awk -F '\t' '!seen[$0]++ { printf "    %s\n      # %s\n", $1, $2 }' "${DOTFILES_FOLLOWUPS}" >&2
 }
 
+# Only the full profile deploys the Git config that sends GitHub HTTPS
+# credentials through gh, so scripts that read private GitHub repositories add
+# that helper for their own git calls.
+use_gh_git_credentials() {
+  local n="${GIT_CONFIG_COUNT:-0}"
+  export "GIT_CONFIG_KEY_${n}=credential.https://github.com.helper" "GIT_CONFIG_VALUE_${n}="
+  export "GIT_CONFIG_KEY_$((n + 1))=credential.https://github.com.helper" "GIT_CONFIG_VALUE_$((n + 1))=!gh auth git-credential"
+  export GIT_CONFIG_COUNT=$((n + 2))
+}
+
 os_name() {
   uname -s
 }

@@ -129,10 +129,10 @@ follow_main() {
 
 main() {
   local entry path mode rc=0
-  # The tracked Git config asks gh for GitHub credentials.
   if ! have gh && mise_cmd="$(mise_bin)"; then
     eval "$("${mise_cmd}" activate bash)" 2>/dev/null || true
   fi
+  use_gh_git_credentials
   for entry in "${PRIVATE_CHECKOUTS[@]}"; do
     IFS='|' read -r path mode <<<"${entry}"
     if [[ ! -e "${DOTFILES_ROOT}/${path}/.git" ]]; then

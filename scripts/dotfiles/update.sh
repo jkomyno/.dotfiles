@@ -30,6 +30,7 @@ set -Eeuo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 # shellcheck source=./lib.sh
 source "${SCRIPT_DIR}/lib.sh"
+use_gh_git_credentials
 
 CHECK_ONLY=false
 COMPONENTS=()
