@@ -138,7 +138,7 @@ case "${MODE}" in
 esac
 
 require_root
-as_root test -r "${PLIST}" 2>/dev/null || die "${PLIST} not found or unreadable; grant this terminal Full Disk Access and rerun"
+as_root test -r "${PLIST}" 2>/dev/null || die "${PLIST} not found or unreadable; grant this terminal Full Disk Access (open 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles') and rerun"
 as_root "${PLISTBUDDY}" -c 'Print :Exclusions' "${PLIST}" >/dev/null 2>&1 ||
   as_root "${PLISTBUDDY}" -c 'Add :Exclusions array' "${PLIST}"
 changed=0
