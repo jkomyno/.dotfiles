@@ -25,6 +25,7 @@ expected_tasks=(
   "install:macos:nanobrew-casks"
   "install:macos:nanobrew-formulae"
   "install:macos:screen-sharing"
+  "install:macos:spotlight"
   "install:macos:tailscale"
   "check:dotfiles-check"
   "setup:staged"

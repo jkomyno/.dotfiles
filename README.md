@@ -143,7 +143,8 @@ A profile selects bundles. Every profile includes `essentials`. Add `web`, `go`,
 | 22 | `install:common:vscode-extensions` | macOS, Linux | `full` | warns, continues | Install managed VS Code extensions when they are missing |
 | 23 | `install:macos:defaults` | macOS | `full` | stops setup | Apply managed macOS defaults |
 | 24 | `install:macos:fairy-cursor` | macOS | every profile | stops setup | Install Fairy Cursor on macOS 26 and newer |
-| 25 | `install:common:portless-trust` | macOS, Linux | every profile | warns, continues | Trust the portless local CA so HTTPS .localhost dev server URLs work |
+| 25 | `install:macos:spotlight` | macOS | every profile | warns, continues | List just spotlight among the leftover commands until ~/work and the pnpm store are out of Spotlight |
+| 26 | `install:common:portless-trust` | macOS, Linux | every profile | warns, continues | Trust the portless local CA so HTTPS .localhost dev server URLs work |
 <!-- inventory:setup:end -->
 
 ### Command-line tools and runtimes
@@ -835,7 +836,7 @@ Repeatable operator tasks live in the root [`Justfile`](./Justfile). After `setu
 | `just versions-update` |  | Upgrade matching third-party mise versions and refresh target/home/.config/mise/mise.lock. |
 <!-- inventory:recipes:end -->
 
-`just spotlight` keeps agent churn out of the Spotlight index. Spotlight already skips folders whose name starts with a dot, which covers `~/.cargo`, `~/.rustup`, `~/.npm`, `~/.local/share/mise`, `~/.cache` and `~/.worktrees`. The visible trees, meaning `node_modules`, `target`, `venv` and `__pycache__` under `~/work` plus the pnpm store in `~/Library/pnpm`, can only be excluded by path. The script adds both paths to the Spotlight privacy list in the data volume's `VolumeConfiguration.plist` and restarts `mds`. It needs sudo, and the terminal may need Full Disk Access. `just spotlight --check` reports each path's indexed item count without changing anything.
+`just spotlight` keeps agent churn out of the Spotlight index. Spotlight already skips folders whose name starts with a dot, which covers `~/.cargo`, `~/.rustup`, `~/.npm`, `~/.local/share/mise`, `~/.cache` and `~/.worktrees`. The visible trees, meaning `node_modules`, `target`, `venv` and `__pycache__` under `~/work` plus the pnpm store in `~/Library/pnpm`, can only be excluded by path. The script adds both paths to the Spotlight privacy list in the data volume's `VolumeConfiguration.plist` and restarts `mds`. It needs sudo, and the terminal may need Full Disk Access. `just spotlight --check` reports each path's indexed item count without changing anything. On macOS, setup runs that check and lists `just spotlight` among the commands left for you until both paths are confirmed excluded. Set `DOTFILES_SKIP_SPOTLIGHT=1` to skip the check.
 
 ### Select a machine profile
 

@@ -12,9 +12,9 @@
 #
 # Modes:
 #   (default)  Add the missing exclusions and restart mds.
-#   --check    Report each path's exclusion and indexed item count. Exit 1 when
-#              a path is still indexed. Reads the privacy list only when sudo
-#              needs no password.
+#   --check    Report each path's exclusion and indexed item count. Exit 1 unless
+#              every path is confirmed excluded and empty. Reads the privacy
+#              list only when sudo needs no password.
 #   --remove   Remove the exclusions this script manages.
 
 set -Eeuo pipefail
@@ -101,7 +101,8 @@ check() {
   access="$(config_access)"
   for path in "${PATHS[@]}"; do
     if [[ ! -e "${path}" ]]; then
-      log "${path}: missing, skipped"
+      log "${path}: missing (just spotlight creates and excludes it)"
+      stale=1
       continue
     fi
     case "${access}" in
@@ -109,6 +110,7 @@ check() {
       unreadable) state="exclusion unknown (give this terminal Full Disk Access)" ;;
       locked) state="exclusion unknown (sudo needs a password)" ;;
     esac
+    [[ "${state}" == "excluded" ]] || stale=1
     count="$(indexed_count "${path}")"
     [[ "${count}" == "0" ]] || stale=1
     log "${path}: ${state}, ${count} indexed items"
@@ -142,11 +144,10 @@ as_root test -r "${PLIST}" 2>/dev/null || die "${PLIST} not found or unreadable;
 as_root "${PLISTBUDDY}" -c 'Print :Exclusions' "${PLIST}" >/dev/null 2>&1 ||
   as_root "${PLISTBUDDY}" -c 'Add :Exclusions array' "${PLIST}"
 changed=0
+# Create a missing path, such as the pnpm store before the first install, so
+# the exclusion is in place before anything lands there.
 for path in "${PATHS[@]}"; do
-  if [[ ! -e "${path}" ]]; then
-    log "${path}: missing, skipped"
-    continue
-  fi
+  mkdir -p "${path}"
   if is_excluded "${path}"; then
     log "${path}: already excluded"
   else
