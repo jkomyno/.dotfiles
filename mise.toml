@@ -34,9 +34,9 @@ includes = ["tasks"]
 "~/.config/fish/conf.d/uv.env.fish" = { source = "target/home/.config/fish/conf.d/uv.env.fish", mode = "symlink" }
 "~/.config/fish/functions/_node_global_install_blocked.fish" = { source = "target/home/.config/fish/functions/_node_global_install_blocked.fish", mode = "symlink" }
 "~/.config/fish/functions/cat.fish" = { source = "target/home/.config/fish/functions/cat.fish", mode = "symlink" }
+"~/.config/fish/functions/ccy.fish" = { source = "target/home/.config/fish/functions/ccy.fish", mode = "symlink" }
 "~/.config/fish/functions/cw.fish" = { source = "target/home/.config/fish/functions/cw.fish", mode = "symlink" }
-"~/.config/fish/functions/cx.fish" = { source = "target/home/.config/fish/functions/cx.fish", mode = "symlink" }
-"~/.config/fish/functions/cy.fish" = { source = "target/home/.config/fish/functions/cy.fish", mode = "symlink" }
+"~/.config/fish/functions/cxy.fish" = { source = "target/home/.config/fish/functions/cxy.fish", mode = "symlink" }
 "~/.config/fish/functions/d.fish" = { source = "target/home/.config/fish/functions/d.fish", mode = "symlink" }
 "~/.config/fish/functions/dot.fish" = { source = "target/home/.config/fish/functions/dot.fish", mode = "symlink" }
 "~/.config/fish/functions/gbda.fish" = { source = "target/home/.config/fish/functions/gbda.fish", mode = "symlink" }

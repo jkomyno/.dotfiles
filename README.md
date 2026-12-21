@@ -371,9 +371,9 @@ Each row is a `[dotfiles]` mapping. Mappings in a `mise.df-<bundle>.toml` file a
 | `~/.config/fish/functions/_node_global_install_blocked.fish` | `target/home/.config/fish/functions/_node_global_install_blocked.fish` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
 | `~/.config/fish/functions/cat.fish` | `target/home/.config/fish/functions/cat.fish` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
 | `~/.config/fish/functions/ct.fish` | `target/home/.config/fish/functions/ct.fish` | symlink | `personal-extras` bundle | macOS | [`mise.df-personal-extras-macos.toml`](./mise.df-personal-extras-macos.toml) |
+| `~/.config/fish/functions/ccy.fish` | `target/home/.config/fish/functions/ccy.fish` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
 | `~/.config/fish/functions/cw.fish` | `target/home/.config/fish/functions/cw.fish` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
-| `~/.config/fish/functions/cx.fish` | `target/home/.config/fish/functions/cx.fish` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
-| `~/.config/fish/functions/cy.fish` | `target/home/.config/fish/functions/cy.fish` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
+| `~/.config/fish/functions/cxy.fish` | `target/home/.config/fish/functions/cxy.fish` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
 | `~/.config/fish/functions/d.fish` | `target/home/.config/fish/functions/d.fish` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
 | `~/.config/fish/functions/dot.fish` | `target/home/.config/fish/functions/dot.fish` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
 | `~/.config/fish/functions/gbda.fish` | `target/home/.config/fish/functions/gbda.fish` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
