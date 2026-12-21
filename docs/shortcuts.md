@@ -122,6 +122,8 @@ These are functions/aliases, not keybindings — type the short form and press E
 | `pb` | `pnpm build` | zsh, fish |
 | `pbc` | Copy through macOS, Wayland, X11, tmux, or OSC52 | zsh, fish |
 | `pbp` | Paste through macOS, Wayland, X11, or tmux | zsh, fish |
+| `cy` | `claude --dangerously-skip-permissions` (no permission prompts) | zsh, fish |
+| `cx` | `codex --dangerously-bypass-approvals-and-sandbox` (no approvals, no sandbox) | zsh, fish |
 | `ct` | Keep the Mac awake while Ghostty is running (`coffee -d app Ghostty`) | zsh, fish (macOS only) |
 
 Two are guardrails rather than shortcuts to type on purpose: plain `npm`/`pnpm install -g ...` is blocked with a pointer to `mise use -g "npm:<package>"` instead (see [`npm-guard.zsh`](../target/home/.config/zsh/aliases.d/npm-guard.zsh)), and `git checkout <PR URL>` transparently becomes `gh pr checkout <PR URL>`.

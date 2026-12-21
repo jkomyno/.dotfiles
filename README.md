@@ -372,6 +372,8 @@ Each row is a `[dotfiles]` mapping. Mappings in a `mise.df-<bundle>.toml` file a
 | `~/.config/fish/functions/cat.fish` | `target/home/.config/fish/functions/cat.fish` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
 | `~/.config/fish/functions/ct.fish` | `target/home/.config/fish/functions/ct.fish` | symlink | `personal-extras` bundle | macOS | [`mise.df-personal-extras-macos.toml`](./mise.df-personal-extras-macos.toml) |
 | `~/.config/fish/functions/cw.fish` | `target/home/.config/fish/functions/cw.fish` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
+| `~/.config/fish/functions/cx.fish` | `target/home/.config/fish/functions/cx.fish` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
+| `~/.config/fish/functions/cy.fish` | `target/home/.config/fish/functions/cy.fish` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
 | `~/.config/fish/functions/d.fish` | `target/home/.config/fish/functions/d.fish` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
 | `~/.config/fish/functions/dot.fish` | `target/home/.config/fish/functions/dot.fish` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
 | `~/.config/fish/functions/gbda.fish` | `target/home/.config/fish/functions/gbda.fish` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
@@ -424,6 +426,7 @@ Each row is a `[dotfiles]` mapping. Mappings in a `mise.df-<bundle>.toml` file a
 | `~/.config/systemd/user/rust-cache-maintenance.service` | `target/home/.config/systemd/user/rust-cache-maintenance.service` | symlink | `system-engineering` bundle | Linux | [`mise.df-system-engineering-linux.toml`](./mise.df-system-engineering-linux.toml) |
 | `~/.config/systemd/user/rust-cache-maintenance.timer` | `target/home/.config/systemd/user/rust-cache-maintenance.timer` | symlink | `system-engineering` bundle | Linux | [`mise.df-system-engineering-linux.toml`](./mise.df-system-engineering-linux.toml) |
 | `~/.config/tmux/tmux.conf` | `target/home/.config/tmux/tmux.conf` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
+| `~/.config/zsh/aliases.d/agents.zsh` | `target/home/.config/zsh/aliases.d/agents.zsh` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
 | `~/.config/zsh/aliases.d/cat.zsh` | `target/home/.config/zsh/aliases.d/cat.zsh` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
 | `~/.config/zsh/aliases.d/clipboard.zsh` | `target/home/.config/zsh/aliases.d/clipboard.zsh` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
 | `~/.config/zsh/aliases.d/coffee.zsh` | `target/home/.config/zsh/aliases.d/coffee.zsh` | symlink | `personal-extras` bundle | macOS | [`mise.df-personal-extras-macos.toml`](./mise.df-personal-extras-macos.toml) |
