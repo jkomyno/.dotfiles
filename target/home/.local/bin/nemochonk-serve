@@ -44,6 +44,12 @@ set -- \
   -np 1 \
   --jinja \
   --reasoning-effort "$effort" \
+  --temp 0.6 \
+  --presence-penalty 0.5 \
+  --dry-multiplier 0.8 \
+  --dry-base 1.75 \
+  --dry-allowed-length 2 \
+  --dry-penalty-last-n 1024 \
   "$@"
 
 if [ "$use_vision" -eq 1 ] && [ -f "$mmproj" ]; then
