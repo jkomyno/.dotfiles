@@ -7,7 +7,7 @@ model="${NEMOCHONK_MODEL:-$model_dir/NemoChonk-Nano-95B-A7B-Preview-Uncensored-I
 mmproj="${NEMOCHONK_MMPROJ:-$model_dir/mmproj-NemoChonk-Nano-95B-A7B-Preview-BF16.gguf}"
 template="${NEMOCHONK_TEMPLATE:-$model_dir/mistralai-NemoChonk.jinja}"
 port="${NEMOCHONK_PORT:-18766}"
-ctx="${NEMOCHONK_CTX:-32768}"
+ctx="${NEMOCHONK_CTX:-262144}"
 effort="${NEMOCHONK_REASONING_EFFORT:-low}"
 use_vision=1
 

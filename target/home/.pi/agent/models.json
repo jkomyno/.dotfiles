@@ -80,8 +80,8 @@
           "input": ["text", "image"],
           "reasoning": true,
           "thinkingLevelMap": { "minimal": null, "low": "low", "medium": null, "high": "high", "max": "max" },
-          "contextWindow": 32768,
-          "maxTokens": 8192,
+          "contextWindow": 262144,
+          "maxTokens": 16384,
           "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 },
           "compat": {
             "supportsStore": false,
