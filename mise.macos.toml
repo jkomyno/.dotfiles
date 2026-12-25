@@ -3,6 +3,7 @@
 
 [dotfiles]
 "~/.local/bin/antislop" = { source = "target/home/.local/bin/antislop", mode = "symlink" }
+"~/.local/bin/llm" = { source = "target/home/.local/bin/llm", mode = "symlink" }
 "~/.local/bin/keychain-run" = { source = "target/home/.local/bin/keychain-run", mode = "symlink" }
 "~/.local/bin/lidawake" = { source = "target/home/.local/bin/lidawake", mode = "symlink" }
 "~/.config/zsh/aliases.d/gh-keychain.zsh" = { source = "target/home/.config/zsh/aliases.d/gh-keychain.zsh", mode = "symlink" }

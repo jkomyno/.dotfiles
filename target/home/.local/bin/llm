@@ -1,0 +1,153 @@
+#!/bin/sh
+
+set -eu
+
+model="${LLM_MODEL:-AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF:AD-Q4_K_M}"
+port="${LLM_PORT:-8000}"
+kv_format="${LLM_KV_FORMAT:-nvfp4}"
+log_file="${LLM_LOG:-$HOME/Library/Logs/splash.log}"
+pid_file="${LLM_PID_FILE:-$HOME/Library/Caches/Splash/llm.pid}"
+base_url="http://127.0.0.1:$port"
+
+usage() {
+  cat <<'EOF'
+Usage: llm [start [splash args...] | pi [pi args...] | status | unload | stop | logs]
+
+Manage the local Splash LLM server (default: start).
+
+Environment overrides:
+  LLM_MODEL      Hugging Face model[:variant] (default: AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF:AD-Q4_K_M)
+  LLM_PORT       HTTP port (default: 8000)
+  LLM_KV_FORMAT  KV cache format (default: nvfp4)
+  LLM_LOG        Log file path (default: ~/Library/Logs/splash.log)
+EOF
+}
+
+is_ready() {
+  [ "$(curl -s -o /dev/null -w '%{http_code}' "$base_url/ready" 2>/dev/null || true)" = "200" ]
+}
+
+start_server() {
+  if is_ready; then
+    printf 'splash already ready at %s\n' "$base_url"
+    return 0
+  fi
+
+  mkdir -p "$(dirname "$log_file")" "$(dirname "$pid_file")"
+  splash_bin="$(command -v splash || true)"
+  if [ -z "$splash_bin" ]; then
+    printf 'llm: splash not found on PATH\n' >&2
+    exit 1
+  fi
+
+  pid="$(
+    python3 - "$log_file" "$splash_bin" "$model" "$port" "$kv_format" "$@" <<'PY'
+import subprocess, sys
+log_path, splash_bin, model, port, kv_format, *extra = sys.argv[1:]
+cmd = [
+    splash_bin, "serve",
+    "--model", model,
+    "--port", port,
+    "--kv-format", kv_format,
+    "--persistent-cache",
+    *extra,
+]
+with open(log_path, "ab") as log:
+    p = subprocess.Popen(
+        cmd,
+        stdin=subprocess.DEVNULL,
+        stdout=log,
+        stderr=log,
+        start_new_session=True,
+    )
+print(p.pid)
+PY
+  )"
+  printf '%s\n' "$pid" > "$pid_file"
+  printf 'started splash (pid %s) for %s; waiting for %s/ready ...\n' "$pid" "$model" "$base_url"
+
+  i=0
+  while [ "$i" -lt 120 ]; do
+    if ! kill -0 "$pid" 2>/dev/null; then
+      printf 'llm: splash exited early; last log lines:\n' >&2
+      tail -n 20 "$log_file" >&2 || true
+      rm -f "$pid_file"
+      exit 1
+    fi
+    if is_ready; then
+      printf 'ready at %s (logs: %s)\n' "$base_url" "$log_file"
+      return 0
+    fi
+    i=$((i + 1))
+    sleep 1
+  done
+
+  printf 'llm: splash (pid %s) is still starting (possibly downloading weights); follow with: llm logs\n' "$pid"
+}
+
+stop_server() {
+  stopped=0
+  if [ -f "$pid_file" ]; then
+    pid="$(cat "$pid_file" 2>/dev/null || true)"
+    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+      kill "$pid" 2>/dev/null || true
+      stopped=1
+    fi
+    rm -f "$pid_file"
+  fi
+  if [ "$stopped" -eq 0 ]; then
+    pids="$(lsof -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null || true)"
+    if [ -n "$pids" ]; then
+      # shellcheck disable=SC2086
+      kill $pids 2>/dev/null || true
+      stopped=1
+    fi
+  fi
+  if [ "$stopped" -eq 1 ]; then
+    printf 'stopped splash on port %s\n' "$port"
+  else
+    printf 'splash is not running on port %s\n' "$port"
+  fi
+}
+
+cmd="${1:-start}"
+if [ "$#" -gt 0 ]; then
+  shift
+fi
+
+case "$cmd" in
+  -h | --help | help)
+    usage
+    ;;
+  start)
+    start_server "$@"
+    ;;
+  pi)
+    start_server
+    exec splash pi --port "$port" "$@"
+    ;;
+  status)
+    if is_ready; then
+      curl -s "$base_url/status"
+      printf '\n'
+    else
+      printf 'splash is not running on %s\n' "$base_url" >&2
+      exit 1
+    fi
+    ;;
+  unload)
+    curl -fsS -X POST "$base_url/v1/memory/release"
+    printf '\n'
+    ;;
+  stop)
+    stop_server
+    ;;
+  logs)
+    exec tail -f "$log_file"
+    ;;
+  *)
+    printf 'llm: unknown command: %s\n' "$cmd" >&2
+    usage >&2
+    exit 2
+    ;;
+esac

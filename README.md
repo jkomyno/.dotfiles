@@ -197,6 +197,7 @@ Mise installs these from [`target/home/.config/mise/config.toml`](./target/home/
 | [`uv`](https://github.com/astral-sh/uv) | latest | 0.13.13 | `essentials` | macOS, Linux | fast Python package and virtualenv manager |
 | [`aqua:slackapi/slack-cli`](https://github.com/slackapi/slack-cli) | latest | 4.15.0 | `web` | macOS, Linux x64 | create, develop, and deploy Slack apps |
 | [`npm:agent-browser`](https://github.com/vercel-labs/agent-browser) | latest | 0.45.0 | `web` | macOS, Linux | browser automation CLI for AI agents |
+| [`npm:cf`](https://github.com/cloudflare/cf) | latest | 1.4.0 | `web` | macOS, Linux | Cloudflare CLI for the whole API, Workers included |
 | [`npm:pnpm`](https://github.com/pnpm/pnpm) | 12 | 12.30.1 | `web` | macOS, Linux | fast, disk-efficient JavaScript package manager |
 | [`go`](https://go.dev) | latest | 1.27.5 | `go` | macOS, Linux | Go toolchain |
 | [`actionlint`](https://github.com/rhysd/actionlint) | 1.7.12 | 1.7.12 | `system-engineering` | macOS, Linux | GitHub Actions workflow linter |
@@ -453,6 +454,7 @@ Each row is a `[dotfiles]` mapping. Mappings in a `mise.df-<bundle>.toml` file a
 | `~/.local/bin/git-wt` | `target/home/.local/bin/git-wt` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
 | `~/.local/bin/keychain-run` | `target/home/.local/bin/keychain-run` | symlink | every profile | macOS | [`mise.macos.toml`](./mise.macos.toml) |
 | `~/.local/bin/lidawake` | `target/home/.local/bin/lidawake` | symlink | every profile | macOS | [`mise.macos.toml`](./mise.macos.toml) |
+| `~/.local/bin/llm` | `target/home/.local/bin/llm` | symlink | every profile | macOS | [`mise.macos.toml`](./mise.macos.toml) |
 | `~/.local/bin/pstack-skill` | `target/home/.local/bin/pstack-skill` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
 | `~/.local/bin/rust-cache-maintenance` | `target/home/.local/bin/rust-cache-maintenance` | symlink | `system-engineering` bundle | macOS, Linux | [`mise.df-system-engineering.toml`](./mise.df-system-engineering.toml) |
 | `~/.local/share/dsp/monitor.py` | `target/home/.local/share/dsp/monitor.py` | symlink | `personal-extras` bundle | macOS | [`mise.df-personal-extras-macos.toml`](./mise.df-personal-extras-macos.toml) |
