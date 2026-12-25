@@ -2278,7 +2278,7 @@ url = "https://github.com/earendil-works/pi/releases/download/v1.10.0/pi-darwin-
 url_api = "https://api.github.com/repos/earendil-works/pi/releases/assets/867551054"
 
 [[tools."github:incoai/splash"]]
-version = "1.8.0"
+version = "1.9.1"
 backend = "github:incoai/splash"
 specifiers = ["latest"]
 
@@ -2286,10 +2286,10 @@ specifiers = ["latest"]
 asset_pattern = "splash-*-arm64-macos26.tar.gz"
 
 [tools."github:incoai/splash"."platforms.macos-arm64"]
-checksum = "sha256:b7c16546f663a8ba40270951248db0ee7c72ec482f644fa574cac30e80a9255a"
+checksum = "sha256:67166819ab453bf2ffa222d77ff50bfbe1e08e7b7c54a100a3606fe1c158df94"
 checksum_source = "mise-versions"
-url = "https://github.com/incoai/splash/releases/download/1.8.0/splash-1.8.0-arm64-macos26.tar.gz"
-url_api = "https://api.github.com/repos/incoai/splash/releases/assets/854275000"
+url = "https://github.com/incoai/splash/releases/download/1.9.1/splash-1.9.1-arm64-macos26.tar.gz"
+url_api = "https://api.github.com/repos/incoai/splash/releases/assets/914955375"
 
 [[tools."github:jkomyno/uniku"]]
 version = "0.10.0"
