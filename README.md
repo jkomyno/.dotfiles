@@ -220,6 +220,7 @@ Mise installs these from [`target/home/.config/mise/config.toml`](./target/home/
 | [`taplo`](https://github.com/tamasfe/taplo) | latest | 0.10.0 | `system-engineering` | macOS, Linux | TOML formatter and language server |
 | [`typos`](https://github.com/crate-ci/typos) | latest | 1.53.0 | `system-engineering` | macOS, Linux | source-code spell checker |
 | [`github:incoai/splash`](https://github.com/incoai/splash) | latest | 1.8.0 | `machine-learning` | macOS arm64 | local inference engine for Apple silicon |
+| [`llama.cpp`](https://github.com/ggml-org/llama.cpp) | latest | 13710 | `machine-learning` | macOS, Linux | local GGUF inference server (Metal on Apple Silicon) |
 | [`pipx:huggingface_hub`](https://github.com/huggingface/huggingface_hub) | latest | 2.6.0 | `machine-learning` | macOS, Linux | Hugging Face Hub CLI (`hf`) |
 | [`aqua:tsl0922/ttyd`](https://github.com/tsl0922/ttyd) | latest | 1.7.7 | `personal-extras` | Linux | terminal-over-web server that vhs drives |
 | [`conda:ffmpeg`](https://github.com/FFmpeg/FFmpeg) | latest | 9.1.0 | `personal-extras` | macOS, Linux | audio and video processing toolkit |
@@ -370,8 +371,8 @@ Each row is a `[dotfiles]` mapping. Mappings in a `mise.df-<bundle>.toml` file a
 | `~/.config/fish/config.fish` | `target/home/.config/fish/config.fish` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
 | `~/.config/fish/functions/_node_global_install_blocked.fish` | `target/home/.config/fish/functions/_node_global_install_blocked.fish` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
 | `~/.config/fish/functions/cat.fish` | `target/home/.config/fish/functions/cat.fish` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
-| `~/.config/fish/functions/ct.fish` | `target/home/.config/fish/functions/ct.fish` | symlink | `personal-extras` bundle | macOS | [`mise.df-personal-extras-macos.toml`](./mise.df-personal-extras-macos.toml) |
 | `~/.config/fish/functions/ccy.fish` | `target/home/.config/fish/functions/ccy.fish` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
+| `~/.config/fish/functions/ct.fish` | `target/home/.config/fish/functions/ct.fish` | symlink | `personal-extras` bundle | macOS | [`mise.df-personal-extras-macos.toml`](./mise.df-personal-extras-macos.toml) |
 | `~/.config/fish/functions/cw.fish` | `target/home/.config/fish/functions/cw.fish` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
 | `~/.config/fish/functions/cxy.fish` | `target/home/.config/fish/functions/cxy.fish` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
 | `~/.config/fish/functions/d.fish` | `target/home/.config/fish/functions/d.fish` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
@@ -453,6 +454,7 @@ Each row is a `[dotfiles]` mapping. Mappings in a `mise.df-<bundle>.toml` file a
 | `~/.local/bin/git-wt` | `target/home/.local/bin/git-wt` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
 | `~/.local/bin/keychain-run` | `target/home/.local/bin/keychain-run` | symlink | every profile | macOS | [`mise.macos.toml`](./mise.macos.toml) |
 | `~/.local/bin/lidawake` | `target/home/.local/bin/lidawake` | symlink | every profile | macOS | [`mise.macos.toml`](./mise.macos.toml) |
+| `~/.local/bin/nemochonk-serve` | `target/home/.local/bin/nemochonk-serve` | symlink | every profile | macOS | [`mise.macos.toml`](./mise.macos.toml) |
 | `~/.local/bin/pstack-skill` | `target/home/.local/bin/pstack-skill` | symlink | every profile | macOS, Linux | [`mise.toml`](./mise.toml) |
 | `~/.local/bin/rust-cache-maintenance` | `target/home/.local/bin/rust-cache-maintenance` | symlink | `system-engineering` bundle | macOS, Linux | [`mise.df-system-engineering.toml`](./mise.df-system-engineering.toml) |
 | `~/.local/share/dsp/monitor.py` | `target/home/.local/share/dsp/monitor.py` | symlink | `personal-extras` bundle | macOS | [`mise.df-personal-extras-macos.toml`](./mise.df-personal-extras-macos.toml) |

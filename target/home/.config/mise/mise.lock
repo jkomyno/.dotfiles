@@ -2470,6 +2470,32 @@ checksum = "sha256:6574cea774ed4cae12e24b6aa11857de33e80dab4667cf628fd5840df96a2
 url = "https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-aarch64-apple-darwin.tar.gz"
 url_api = "https://api.github.com/repos/casey/just/releases/assets/643129724"
 
+[[tools."llama.cpp"]]
+version = "13710"
+backend = "github:ggml-org/llama.cpp"
+specifiers = ["latest"]
+
+[tools."llama.cpp".options]
+version_prefix = "b"
+
+[tools."llama.cpp"."platforms.linux-arm64"]
+checksum = "sha256:e589a316a56925268b60adb13f9516f9f0a1d737b3175d5050fd1c925c70b8d8"
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b13710/llama-b13710-bin-ubuntu-arm64.tar.gz"
+url_api = "https://api.github.com/repos/ggml-org/llama.cpp/releases/assets/938806735"
+provenance = "github-attestations"
+
+[tools."llama.cpp"."platforms.linux-x64"]
+checksum = "sha256:6ba5cdcfdaba4168a839c376a87619314eaa0fa2722d8e2653572556d8387c1c"
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b13710/llama-b13710-bin-ubuntu-x64.tar.gz"
+url_api = "https://api.github.com/repos/ggml-org/llama.cpp/releases/assets/938814659"
+provenance = "github-attestations"
+
+[tools."llama.cpp"."platforms.macos-arm64"]
+checksum = "sha256:b7230e12bf630c17c6a152aed77c5c9f9e2e154203013c0e54d5c1be7febb55d"
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b13710/llama-b13710-bin-macos-arm64.tar.gz"
+url_api = "https://api.github.com/repos/ggml-org/llama.cpp/releases/assets/938805898"
+provenance = "github-attestations"
+
 [[tools.mr-boxington]]
 version = "2.0.1"
 backend = "packslip:github.com/jdx/mr-boxington"
