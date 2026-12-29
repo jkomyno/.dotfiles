@@ -11,7 +11,8 @@
 # via launchctl: loading the service alone does NOT configure who may connect,
 # which lands the machine in the "Screen Sharing is not permitted … disable and
 # re-enable" state. kickstart activates the agent AND grants access (all local
-# users, full privileges), and enable does a clean deactivate→activate cycle so a
+# users — or one account with --user — full privileges), and enable does a clean
+# deactivate→activate cycle so a
 # previously half-enabled machine recovers without touching System Settings.
 #
 # Enabling remote screen access widens this machine's attack surface, so like
@@ -20,6 +21,10 @@
 #
 # Modes:
 #   (default)  Enable Screen Sharing (all local users, no legacy VNC password).
+#   --user <shortname>
+#              Restrict access to one account instead of all local users (the
+#              CLI form of System Settings' "Only these users" list). Combine
+#              with enable (default) or --check.
 #   --check    Report whether Screen Sharing is currently enabled. No changes.
 #   --remove   Disable Screen Sharing / Remote Management again.
 
@@ -40,10 +45,16 @@ die() {
 }
 
 MODE="enable"
+USER_ONLY=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --check | --plan) MODE="check" ;;
     --remove | --disable | --uninstall) MODE="remove" ;;
+    --user)
+      [[ $# -ge 2 ]] || die "--user needs a shortname argument"
+      USER_ONLY="$2"
+      shift
+      ;;
     -h | --help)
       grep -E '^# ' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
       exit 0
@@ -57,9 +68,20 @@ done
 [[ "$(uname -m)" == "arm64" ]] || die "only macOS arm64 is supported today"
 [[ -x "${KICKSTART}" ]] || die "kickstart not found at ${KICKSTART}"
 
+if [[ -n "${USER_ONLY}" ]]; then
+  id "${USER_ONLY}" >/dev/null 2>&1 || die "no such local user: ${USER_ONLY}"
+fi
+
 # True when the Remote Management agent is active and open to all local users.
 screen_sharing_enabled() {
   sudo defaults read "${ARD_PREFS}" ARD_AllLocalUsers 2>/dev/null | grep -q '^1$'
+}
+
+# True when something is actually listening on the VNC port. The prefs flag
+# above proves intent; this proves the daemon bound the socket, which is what
+# a client connects to. Needs sudo to see other users' sockets.
+screen_sharing_listening() {
+  sudo lsof -nP -iTCP:5900 -sTCP:LISTEN >/dev/null 2>&1
 }
 
 # sudo needs cached credentials or a TTY to prompt on.
@@ -88,7 +110,14 @@ print_connect_hint() {
 case "${MODE}" in
   check)
     if screen_sharing_enabled; then
-      log "Screen Sharing is ENABLED (Remote Management agent active, all local users)"
+      if [[ -n "${USER_ONLY}" ]]; then
+        log "Screen Sharing is ENABLED for all local users (not restricted to ${USER_ONLY})"
+      else
+        log "Screen Sharing is ENABLED (Remote Management agent active, all local users)"
+      fi
+      print_connect_hint
+    elif [[ -n "${USER_ONLY}" ]] && screen_sharing_listening; then
+      log "Screen Sharing is listening with access restricted (scoped to ${USER_ONLY} at enable time; confirm the user list in System Settings > General > Sharing)"
       print_connect_hint
     else
       log "Screen Sharing is NOT enabled (turn it on with: just screen-sharing)"
@@ -106,7 +135,11 @@ esac
 
 # enable
 require_sudo
-log "Enabling native mac-to-mac Screen Sharing (all local users, no legacy VNC password)"
+if [[ -n "${USER_ONLY}" ]]; then
+  log "Enabling native mac-to-mac Screen Sharing (access restricted to ${USER_ONLY}, no legacy VNC password)"
+else
+  log "Enabling native mac-to-mac Screen Sharing (all local users, no legacy VNC password)"
+fi
 
 # Clean disable→enable cycle: this is the programmatic form of Apple's "disable
 # and re-enable" recovery, so a machine stuck in the "not permitted" state comes
@@ -119,8 +152,25 @@ sudo "${KICKSTART}" -activate -configure \
   -clientopts -setvnclegacy -vnclegacy no \
   -restart -agent
 
+# Optional single-account scope (the CLI form of "Only these users"): after
+# the all-users grant above, re-assert access for just this shortname.
+if [[ -n "${USER_ONLY}" ]]; then
+  log "Restricting Screen Sharing access to ${USER_ONLY}"
+  sudo "${KICKSTART}" -configure -users "${USER_ONLY}" -access -on -privs -all
+fi
+
 if screen_sharing_enabled; then
-  log "Screen Sharing enabled."
+  if [[ -n "${USER_ONLY}" ]]; then
+    warn "Access is open to all local users; the ${USER_ONLY} restriction did not stick (check System Settings > General > Sharing)."
+  else
+    log "Screen Sharing enabled."
+  fi
+  print_connect_hint
+elif [[ -n "${USER_ONLY}" ]] && screen_sharing_listening; then
+  log "Screen Sharing enabled and listening on :5900, access scoped to ${USER_ONLY}."
+  print_connect_hint
+elif screen_sharing_listening; then
+  log "Screen Sharing is listening on :5900 (prefs flag not readable; confirm in System Settings > General > Sharing)."
   print_connect_hint
 else
   warn "Could not confirm Screen Sharing is active; check System Settings > General > Sharing."
